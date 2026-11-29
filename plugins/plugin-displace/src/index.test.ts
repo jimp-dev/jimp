@@ -16,6 +16,83 @@ function row(...pixels: number[][]) {
 }
 
 describe("displace", () => {
+  test.each([4, { y: 4 }, { x: 2, y: 2 }, -4])(
+    "uses the original pixels when the image is its own map (%j)",
+    (offset) => {
+      const original = jimp.fromBitmap({
+        width: 3,
+        height: 3,
+        data: Buffer.from([
+          255, 128, 10, 255, 0, 0, 20, 128, 128, 255, 30, 64, 64, 0, 40, 255,
+          255, 64, 50, 128, 0, 128, 60, 0, 128, 0, 70, 255, 64, 255, 80, 128,
+          255, 64, 90, 64,
+        ]),
+      });
+      const expected = original
+        .clone()
+        .displace({ map: original.clone(), offset });
+      const actual = original.clone();
+
+      expect(actual.displace({ map: actual, offset })).toBe(actual);
+      expect(actual.bitmap.data).toEqual(expected.bitmap.data);
+    },
+  );
+
+  test.each([0, 4])(
+    "preserves overlapping map views at byte offset %i",
+    (byteOffset) => {
+      const pixels = Buffer.from([
+        255, 128, 10, 255, 0, 0, 20, 128, 128, 255, 30, 64, 64, 0, 40, 255, 255,
+        64, 50, 128, 0, 128, 60, 0, 128, 0, 70, 255, 64, 255, 80, 128, 255, 64,
+        90, 64,
+      ]);
+      const image = new jimp({ width: 3, height: 3, data: pixels });
+      const map = new jimp({
+        width: 2,
+        height: 2,
+        data: pixels.subarray(byteOffset, byteOffset + 16),
+      });
+      const expected = image.clone().displace({
+        map: map.clone(),
+        offset: { x: 2, y: 2 },
+      });
+
+      image.displace({ map, offset: { x: 2, y: 2 } });
+
+      expect(image.bitmap.data).toEqual(expected.bitmap.data);
+    },
+  );
+
+  test("does not change a separate map in the same backing buffer", () => {
+    const pixels = Buffer.alloc(48);
+    pixels.set([
+      255, 128, 10, 255, 0, 0, 20, 128, 128, 255, 30, 64, 64, 0, 40, 255, 255,
+      64, 50, 128, 0, 128, 60, 0, 128, 0, 70, 255, 64, 255, 80, 128, 255, 64,
+      90, 64,
+    ]);
+    pixels.set([128, 128, 0, 255], 40);
+    const image = new jimp({
+      width: 3,
+      height: 3,
+      data: pixels.subarray(0, 36),
+    });
+    const map = new jimp({
+      width: 1,
+      height: 1,
+      data: pixels.subarray(40, 44),
+    });
+    const before = Buffer.from(map.bitmap.data);
+    const expected = image.clone().displace({
+      map: map.clone(),
+      offset: { x: 2, y: 2 },
+    });
+
+    image.displace({ map, offset: { x: 2, y: 2 } });
+
+    expect(image.bitmap.data).toEqual(expected.bitmap.data);
+    expect(map.bitmap.data).toEqual(before);
+  });
+
   test("moves alpha along with the color", () => {
     const image = row(
       [255, 0, 0, 255],
