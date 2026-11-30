@@ -1,6 +1,6 @@
 {
   "name": "@jimp/config-vitest",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "repository": "jimp-dev/jimp",
   "engines": {

@@ -1,6 +1,6 @@
 {
   "name": "@jimp/wasm-svg",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "files": [
     "dist",
     "RESVG-LICENSE"

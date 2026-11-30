@@ -2,7 +2,7 @@
   "lerna": "^7.1.4",
   "npmClient": "pnpm",
   "registry": "https://registry.npmjs.org/",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "packages": [
     "packages/*",
     "plugins/*"
