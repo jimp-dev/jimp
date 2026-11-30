@@ -53,14 +53,23 @@ export const methods = {
       typeof offset === "number" ? { x: offset } : offset;
     const source = clone(image);
     const { width, height } = image.bitmap;
+    // The map may be this image, or another view of the same pixel buffer.
+    // Preserve its original channels before displaced pixels overwrite them.
+    const data = image.bitmap.data;
+    const mapPixels = map.bitmap.data;
+    const overlaps =
+      mapPixels.buffer === data.buffer &&
+      mapPixels.byteOffset < data.byteOffset + data.byteLength &&
+      data.byteOffset < mapPixels.byteOffset + mapPixels.byteLength;
+    const mapData = overlaps ? new Uint8Array(mapPixels) : mapPixels;
 
     image.scan((x, y, idx) => {
       // The map is stretched to the size of the image
       const mapX = Math.floor((x * map.bitmap.width) / width);
       const mapY = Math.floor((y * map.bitmap.height) / height);
       const mapIdx = (mapY * map.bitmap.width + mapX) << 2;
-      const dx = Math.round((map.bitmap.data[mapIdx]! / 256) * offsetX);
-      const dy = Math.round((map.bitmap.data[mapIdx + 1]! / 256) * offsetY);
+      const dx = Math.round((mapData[mapIdx]! / 256) * offsetX);
+      const dy = Math.round((mapData[mapIdx + 1]! / 256) * offsetY);
 
       const ids = image.getPixelIndex(x + dx, y + dy);
       image.bitmap.data[ids] = source.bitmap.data[idx]!;
