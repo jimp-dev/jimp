@@ -196,7 +196,7 @@ function wrapLine(font: BmFont, text: string, maxWidth: number) {
           currentWidth = length;
           currentLastChar = char;
         } else if (length > maxWidth) {
-          lines.push([...currentLine, current]);
+          lines.push(current ? [...currentLine, current] : currentLine);
           currentLine = [];
           current = char;
           currentWidth = measureLine(font, char);
