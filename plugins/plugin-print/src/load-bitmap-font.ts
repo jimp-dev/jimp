@@ -7,11 +7,9 @@ import png from "@jimp/js-png";
 import { createJimp } from "@jimp/core";
 import path from "path";
 import xmlPackage from "simple-xml-to-json";
+import { isWebWorker } from "./runtime.js";
 
 const { convertXML } = xmlPackage;
-
-export const isWebWorker =
-  typeof self !== "undefined" && self.document === undefined;
 
 const CharacterJimp = createJimp({ formats: [png] });
 const HEADER = Buffer.from([66, 77, 70, 3]);
