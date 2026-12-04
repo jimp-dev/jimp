@@ -1,3 +1,26 @@
+# v2.3.0 (Fri Dec 04 2026)
+
+#### 🚀 Enhancement
+
+- `@jimp/docs`, `@jimp/layout`
+  - feat: createElement in @jimp/layout, for building trees without JSX [#1577](https://github.com/jimp-dev/jimp/pull/1577) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### 🐛 Bug Fix
+
+- `@jimp/plugin-print`
+  - Load font paths from disk in Bun [#1576](https://github.com/jimp-dev/jimp/pull/1576) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- `@jimp/docs`, `@jimp/layout`, `@jimp/plugin-print`
+  - Add the v2.2.2 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 1
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+---
+
 # v2.2.2 (Sun Nov 29 2026)
 
 :tada: This release contains work from a new contributor! :tada:

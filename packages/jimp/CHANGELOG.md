@@ -1,3 +1,15 @@
+# v2.3.0 (Fri Dec 04 2026)
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.2.2 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 1
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+---
+
 # v2.2.1 (Fri Nov 27 2026)
 
 #### 🐛 Bug Fix
