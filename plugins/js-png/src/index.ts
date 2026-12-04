@@ -61,7 +61,8 @@ export interface DecodePngOptions {
   /**
    * Largest image, in megapixels, that will be decoded. Larger images are
    * rejected before any pixel memory is allocated. Each frame of an animated
-   * PNG is the image's size, so with `decodeFrames` this limits each frame.
+   * PNG is the image's size, so with `decodeFrames` this limits all the
+   * frames together.
    * @default Infinity
    */
   maxResolutionInMP?: number | undefined;
@@ -181,6 +182,7 @@ export default function png() {
       const { width, height, frames, plays } = decodeFrames(data, {
         checkCRC: options?.checkCRC,
         maxFrames,
+        maxResolutionInMP: options?.maxResolutionInMP,
       });
 
       if (plays === undefined) {

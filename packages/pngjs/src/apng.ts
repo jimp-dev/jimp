@@ -8,6 +8,14 @@ import type { DecodeOptions, PngHeader } from "./types.js";
 export interface DecodeFramesOptions extends DecodeOptions {
   /** Only decode this many frames, from the start @default Infinity */
   maxFrames?: number;
+  /**
+   * Largest animation, in megapixels, that will be decoded. Every frame is
+   * the size of the image and they're all kept, so this limits the frames
+   * together, not each one. Larger animations are rejected before any pixel
+   * memory is allocated.
+   * @default Infinity
+   */
+  maxResolutionInMP?: number;
 }
 
 export interface PngFrame<Data extends Uint8Array | Uint16Array = Uint8Array> {
@@ -118,6 +126,7 @@ export function decodeFrames(
     checkCRC = true,
     outputDepth = 8,
     maxFrames = Infinity,
+    maxResolutionInMP = Infinity,
   }: DecodeFramesOptions = {},
 ): DecodedFrames<Uint8Array> | DecodedFrames<Uint16Array> {
   const file = readPng(toUint8Array(data), { checkCRC, frames: true });
@@ -138,6 +147,17 @@ export function decodeFrames(
   }
 
   const { width, height } = file.header;
+  const count = Math.min(file.frames.length, maxFrames);
+
+  // Each frame is drawn over the ones before it, so every one is a copy of
+  // the whole image and they're all kept. A file whose frames cover a pixel
+  // each still costs count * width * height.
+  if (count * width * height > maxResolutionInMP * 1_000_000) {
+    throw new Error(
+      `APNG has ${count} frames of ${width}x${height}, which together exceed the maximum resolution of ${maxResolutionInMP} megapixels. Decode fewer frames with maxFrames, or raise maxResolutionInMP`,
+    );
+  }
+
   const max = mode === 16 ? 65535 : 255;
   const canvas =
     mode === 16

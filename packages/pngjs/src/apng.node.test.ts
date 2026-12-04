@@ -75,6 +75,22 @@ describe("decodeFrames", () => {
     ).toHaveLength(2);
   });
 
+  test("counts the frames together against maxResolutionInMP", () => {
+    // blend-dispose is 6 frames of 32x32, each a copy of the whole image
+    const data = read("blend-dispose");
+    const frame = (32 * 32) / 1_000_000;
+
+    expect(() => decodeFrames(data, { maxResolutionInMP: frame * 5 })).toThrow(
+      "APNG has 6 frames of 32x32, which together exceed the maximum resolution",
+    );
+    expect(
+      decodeFrames(data, { maxResolutionInMP: frame * 5, maxFrames: 5 }).frames,
+    ).toHaveLength(5);
+    expect(
+      decodeFrames(data, { maxResolutionInMP: frame * 6 }).frames,
+    ).toHaveLength(6);
+  });
+
   test("16-bit output", () => {
     const frames8 = decodeFrames(read("ffmpeg")).frames;
     const frames16 = decodeFrames(read("ffmpeg"), { outputDepth: 16 }).frames;

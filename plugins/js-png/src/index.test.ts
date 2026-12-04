@@ -276,6 +276,25 @@ describe("PNG", () => {
       expect(frames).toHaveLength(3);
     });
 
+    test("maxResolutionInMP covers all the frames", async () => {
+      const { width, height } = (await jimp.read(path)).bitmap;
+      const frame = (width * height) / 1_000_000;
+
+      await expect(
+        jimp.readFrames(path, {
+          "image/png": { maxResolutionInMP: frame * 7 },
+        }),
+      ).rejects.toThrow(
+        `APNG has 8 frames of ${width}x${height}, which together exceed the maximum resolution of ${frame * 7} megapixels`,
+      );
+
+      const { frames } = await jimp.readFrames(path, {
+        maxFrames: 7,
+        "image/png": { maxResolutionInMP: frame * 7 },
+      });
+      expect(frames).toHaveLength(7);
+    });
+
     test("a PNG that isn't animated has one frame", async () => {
       const result = await jimp.readFrames(getTestImagePath("dice.png"));
 
