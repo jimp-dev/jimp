@@ -346,3 +346,80 @@ export function Text(
 export function Image(props: ImageProps & { src: ImageSource }): ImageNode {
   return { type: "image", ...props };
 }
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyComponent = (props: any) => LayoutNode;
+type ComponentProps<C extends AnyComponent> = Omit<
+  NonNullable<Parameters<C>[0]>,
+  "children"
+>;
+
+/**
+ * Builds a node without JSX, like React's `createElement`: the node's type,
+ * its props, then its children. Children follow the same rules as in JSX:
+ * a text node's children are joined into one string, and a box's arrays are
+ * flattened and `null`, `false` and empty strings skipped.
+ * @example
+ * ```ts
+ * import { createElement as h } from "@jimp/layout";
+ *
+ * const tree = h(
+ *   "box",
+ *   { direction: "row", gap: 16 },
+ *   h("image", { src: logo, width: 48, height: 48 }),
+ *   h("text", { font, fontSize: 32 }, "Hello"),
+ * );
+ * ```
+ */
+export function createElement(
+  type: "box",
+  props?: BoxProps | null,
+  ...children: LayoutChildren[]
+): BoxNode;
+export function createElement(
+  type: "text",
+  props?: TextProps | null,
+  ...children: LayoutChildren[]
+): TextNode;
+export function createElement(
+  type: "image",
+  props: ImageProps & { src: ImageSource },
+): ImageNode;
+/** Calls a component, like `<Tag label="new" />`, with the children as `children` */
+export function createElement<C extends AnyComponent>(
+  type: C,
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  props: ComponentProps<C> | ({} extends ComponentProps<C> ? null : never),
+  ...children: LayoutChildren[]
+): ReturnType<C>;
+export function createElement(
+  type: "box" | "text" | "image" | AnyComponent,
+  props?: object | null,
+  ...children: LayoutChildren[]
+): LayoutNode {
+  // Like React, one child is passed as is and more as an array, and no
+  // children leaves out `children` altogether
+  const withChildren = {
+    ...props,
+    ...(children.length > 0 && {
+      children: children.length === 1 ? children[0] : children,
+    }),
+  };
+
+  if (typeof type === "function") {
+    return type(withChildren);
+  }
+
+  switch (type) {
+    case "box":
+      return Box(withChildren);
+    case "text":
+      return Text(withChildren);
+    case "image":
+      return Image(withChildren as ImageProps & { src: ImageSource });
+    default:
+      throw new Error(
+        `layout: createElement takes "box", "text", "image" or a component, not ${JSON.stringify(type)}`,
+      );
+  }
+}

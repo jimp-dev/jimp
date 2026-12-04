@@ -26,6 +26,7 @@ import {
   Box,
   Image,
   Text,
+  createElement,
   layout,
   render,
 } from "@jimp/layout";
@@ -53,10 +54,16 @@ layout(
 Box(props: BoxProps & { children?: Children }): BoxNode
 Text(props: TextProps & { children?: Children }): TextNode
 Image(props: ImageProps & { src: ImageSource }): ImageNode
+
+// The same nodes without JSX, like React's createElement
+createElement("box", props?: BoxProps | null, ...children: Children[]): BoxNode
+createElement("text", props?: TextProps | null, ...children: Children[]): TextNode
+createElement("image", props: ImageProps & { src: ImageSource }): ImageNode
+createElement(component, props, ...children: Children[]): LayoutNode
 ```
 
 `render` returns a promise of a new image, made with the `Jimp` class you pass. `layout` works out the same positions without drawing anything.
-The components build the nodes `render` takes; see [JSX](#jsx). `Children` is `LayoutChildren`: nodes, strings, numbers, and arrays of them.
+The components build the nodes `render` takes; see [JSX](#jsx) and [Without JSX](#without-jsx). `Children` is `LayoutChildren`: nodes, strings, numbers, and arrays of them.
 The node, prop and option types are exported from `@jimp/layout`.
 
 ## Options
@@ -287,7 +294,26 @@ const image = await render(
 );
 ```
 
-Without JSX, call the same functions: `Box({ direction: "row", children: [...] })` returns the same node as `<Box direction="row">...</Box>`.
+### Without JSX
+
+`createElement` builds the same nodes without a compiler, like React's: the node's type, its props, then its children. It's usually imported as `h`:
+
+```ts title="tree.ts"
+import { createElement as h } from "@jimp/layout";
+
+const tree = h(
+  "box",
+  { direction: "row", gap: 16 },
+  h("image", { src: logo, width: 48, height: 48 }),
+  h("text", { font, fontSize: 32 }, "Hello"),
+);
+```
+
+- The type is `"box"`, `"text"` or `"image"`, or a component like `Panel` above: `h(Panel, { title: "Today" }, h("text", null, "Sunny, 24°"))`.
+- Props can be `null` or left out when there are none. A component's props can only be `null` when they're all optional.
+- Children follow the [rules above](#children). A component gets one child as it is and more as an array, as `children`.
+
+Unlike a plain object, the props are checked against the node type as you write them, so there's no need to annotate functions that return nodes with `BoxNode`.
 
 ## Example
 
