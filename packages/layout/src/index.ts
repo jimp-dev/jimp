@@ -349,16 +349,79 @@ export function Image(props: ImageProps & { src: ImageSource }): ImageNode {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyComponent = (props: any) => LayoutNode;
-type ComponentProps<C extends AnyComponent> = Omit<
-  NonNullable<Parameters<C>[0]>,
-  "children"
->;
+
+/** Accepted like React's, and like it is in JSX, and ignored */
+interface KeyProp {
+  key?: string | number | bigint | null;
+}
+
+/** The children a component takes, `undefined` if it takes none */
+type ChildrenOf<P> = "children" extends keyof P ? P["children"] : undefined;
+
+/**
+ * The arguments after the props: no children if they're optional, one child
+ * of the component's `children` type, or more if that type is an array
+ */
+type ChildArgs<K> =
+  | (undefined extends K ? [] : never)
+  | ([Exclude<K, undefined>] extends [never] ? never : [Exclude<K, undefined>])
+  | ([Extract<K, readonly unknown[]>] extends [never]
+      ? never
+      : Extract<K, readonly unknown[]> extends readonly (infer E)[]
+        ? [E, E, ...E[]]
+        : never);
+
+/**
+ * A component's props then its children. The props can be `null` or left out
+ * when they're all optional.
+ */
+type ComponentArgs<P> =
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  {} extends Omit<P, "children">
+    ?
+        | [
+            props: (Omit<P, "children"> & KeyProp) | null,
+            ...children: ChildArgs<ChildrenOf<P>>,
+          ]
+        | (undefined extends ChildrenOf<P> ? [] : never)
+    : [
+        props: Omit<P, "children"> & KeyProp,
+        ...children: ChildArgs<ChildrenOf<P>>,
+      ];
+
+/** What `createElement` builds: a node type, or a component */
+export type ElementType = "box" | "text" | "image" | AnyComponent;
+
+/** The arguments `createElement` takes after the type */
+type ElementArgs<T extends ElementType> = T extends "box"
+  ? [props?: (BoxProps & KeyProp) | null, ...children: LayoutChildren[]]
+  : T extends "text"
+    ? [props?: (TextProps & KeyProp) | null, ...children: LayoutChildren[]]
+    : T extends "image"
+      ? [props: ImageProps & { src: ImageSource } & KeyProp]
+      : T extends AnyComponent
+        ? ComponentArgs<NonNullable<Parameters<T>[0]>>
+        : never;
+
+/** The node `createElement` returns */
+type ElementNode<T extends ElementType> = T extends "box"
+  ? BoxNode
+  : T extends "text"
+    ? TextNode
+    : T extends "image"
+      ? ImageNode
+      : T extends AnyComponent
+        ? ReturnType<T>
+        : never;
 
 /**
  * Builds a node without JSX, like React's `createElement`: the node's type,
  * its props, then its children. Children follow the same rules as in JSX:
  * a text node's children are joined into one string, and a box's arrays are
  * flattened and `null`, `false` and empty strings skipped.
+ *
+ * The type can also be a component, like `<Tag label="new" />`. It gets the
+ * children as `children`: one child as it is, more as an array.
  * @example
  * ```ts
  * import { createElement as h } from "@jimp/layout";
@@ -371,38 +434,29 @@ type ComponentProps<C extends AnyComponent> = Omit<
  * );
  * ```
  */
+// One signature rather than an overload per type, so a mistake is reported
+// against the type you passed, not whichever overload TypeScript tried last
+export function createElement<T extends ElementType>(
+  type: T,
+  ...args: ElementArgs<T>
+): ElementNode<T>;
 export function createElement(
-  type: "box",
-  props?: BoxProps | null,
-  ...children: LayoutChildren[]
-): BoxNode;
-export function createElement(
-  type: "text",
-  props?: TextProps | null,
-  ...children: LayoutChildren[]
-): TextNode;
-export function createElement(
-  type: "image",
-  props: ImageProps & { src: ImageSource },
-): ImageNode;
-/** Calls a component, like `<Tag label="new" />`, with the children as `children` */
-export function createElement<C extends AnyComponent>(
-  type: C,
-  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-  props: ComponentProps<C> | ({} extends ComponentProps<C> ? null : never),
-  ...children: LayoutChildren[]
-): ReturnType<C>;
-export function createElement(
-  type: "box" | "text" | "image" | AnyComponent,
-  props?: object | null,
-  ...children: LayoutChildren[]
+  type: ElementType,
+  props?: (object & KeyProp) | null,
+  ...children: unknown[]
 ): LayoutNode {
+  // There's nothing to reconcile, so `key` is dropped
+  const rest: Record<string, unknown> = { ...props };
+
+  delete rest.key;
   // Like React, one child is passed as is and more as an array, and no
   // children leaves out `children` altogether
   const withChildren = {
-    ...props,
+    ...rest,
     ...(children.length > 0 && {
-      children: children.length === 1 ? children[0] : children,
+      children: (children.length === 1
+        ? children[0]
+        : children) as LayoutChildren,
     }),
   };
 

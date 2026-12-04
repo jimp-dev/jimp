@@ -310,8 +310,9 @@ const tree = h(
 ```
 
 - The type is `"box"`, `"text"` or `"image"`, or a component like `Panel` above: `h(Panel, { title: "Today" }, h("text", null, "Sunny, 24°"))`.
-- Props can be `null` or left out when there are none. A component's props can only be `null` when they're all optional.
-- Children follow the [rules above](#children). A component gets one child as it is and more as an array, as `children`.
+- Props can be `null` or left out when they're all optional. `key` is accepted, as in React, and ignored.
+- Children follow the [rules above](#children). A component gets one child as it is and more as an array, as `children`, and they're checked against its `children` prop: a component without one takes no children, and one with `children: string` takes a single string.
+- TypeScript can't infer a generic component's type parameters here, so give them: `h(List<number>, { items, render })`.
 
 Unlike a plain object, the props are checked against the node type as you write them, so there's no need to annotate functions that return nodes with `BoxNode`.
 
