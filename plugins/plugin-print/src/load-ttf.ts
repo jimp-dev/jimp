@@ -1,5 +1,6 @@
 import { gposKerning, readTable } from "./kerning.js";
 import type { OpenTypeFont } from "./opentype.js";
+import { isWebWorker } from "./runtime.js";
 
 /**
  * A TrueType, OpenType or WOFF font loaded with {@link loadTTF}, for
@@ -21,8 +22,6 @@ export interface VectorFont {
 
 /** What {@link loadTTF} can load a font from */
 export type FontSource = string | URL | ArrayBuffer | ArrayBufferView;
-
-const isWebWorker = typeof self !== "undefined" && self.document === undefined;
 
 // Strings Node can only load with fetch
 const URL_LIKE = /^(https?|data|blob):/i;
