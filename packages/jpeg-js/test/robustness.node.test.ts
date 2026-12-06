@@ -331,6 +331,39 @@ describe("truncated JPEGs", () => {
     ).toThrow(/truncated/);
     expect(performance.now() - start).toBeLessThan(1000);
   });
+
+  test("many empty progressive scans don't each scan the whole frame", () => {
+    // A progressive scan skips the checkEnoughData size check (an AC scan can
+    // be a few bytes), so a scan with no entropy data still looped over every
+    // MCU of the frame. Stacking the most scans the decoder allows over a
+    // large (8000x8000) frame turned this few-kB file into seconds of work.
+    const header = hex(
+      "ffd8" + // SOI
+        "ffdb0043" +
+        "00" +
+        "01".repeat(64) + // DQT
+        "ffc2000b08" +
+        "1f401f40" +
+        "01011100" + // SOF2, 8000x8000 grey
+        "ffc40014" +
+        "10" +
+        "01" +
+        "00".repeat(15) +
+        "00", // DHT, AC table 0
+    );
+    // An AC-first scan (Ss=1, Se=63) with no entropy data
+    const scan = hex("ffda0008010100013f00");
+    const data = concat(
+      header,
+      ...Array.from({ length: 1000 }, () => scan),
+      hex("ffd9"), // EOI
+    );
+
+    const start = performance.now();
+
+    expect(() => decodeJpeg(data)).toThrow(/truncated/);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
 });
 
 describe("limits", () => {

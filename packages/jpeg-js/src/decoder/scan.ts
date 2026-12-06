@@ -500,6 +500,21 @@ export function decodeScan(
       mcuCol = 0;
       mcuRow++;
     }
+
+    // The data ran out and the reader isn't parked on a restart marker to
+    // resync from, so no later MCU can be decoded. Stop instead of spinning
+    // over every remaining MCU: a progressive scan skips checkEnoughData, so
+    // a scan of a few bytes otherwise loops over the whole frame, and a tiny
+    // file can stack up to MAX_SCANS of them. onRow scans are baseline, bound
+    // by checkEnoughData, and arithmetic coding decodes past the data.
+    if (
+      decoder.insufficient &&
+      !arithmetic &&
+      !onRow &&
+      (reader.marker < 0xd0 || reader.marker > 0xd7)
+    ) {
+      break;
+    }
   }
 
   // Skip what's left of the data and any extra restart markers
