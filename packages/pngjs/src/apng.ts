@@ -9,10 +9,10 @@ export interface DecodeFramesOptions extends DecodeOptions {
   /** Only decode this many frames, from the start @default Infinity */
   maxFrames?: number;
   /**
-   * Largest animation, in megapixels, that will be decoded. Every frame is
-   * the size of the image and they're all kept, so this limits the frames
-   * together, not each one. Larger animations are rejected before any pixel
-   * memory is allocated.
+   * Largest image, in megapixels, that will be decoded. Every frame of an
+   * animation is the size of the image and they're all kept, so this limits
+   * the frames together, not each one. Larger images are rejected before any
+   * pixel memory is allocated.
    * @default Infinity
    */
   maxResolutionInMP?: number;
@@ -139,23 +139,26 @@ export function decodeFrames(
   const wrap = (pixels: Uint8Array | Uint16Array) =>
     pixels instanceof Uint8Array ? toBuffer(pixels) : pixels;
 
-  if (!file.animation || file.frames.length === 0) {
-    return {
-      ...file.header,
-      frames: [{ data: wrap(decodePixels(info, file.idat, mode)), delay: 0 }],
-    } as DecodedFrames<Uint8Array>;
-  }
-
   const { width, height } = file.header;
-  const count = Math.min(file.frames.length, maxFrames);
+  const animated = file.animation && file.frames.length > 0;
+  const count = animated ? Math.min(file.frames.length, maxFrames) : 1;
 
   // Each frame is drawn over the ones before it, so every one is a copy of
   // the whole image and they're all kept. A file whose frames cover a pixel
   // each still costs count * width * height.
   if (count * width * height > maxResolutionInMP * 1_000_000) {
     throw new Error(
-      `APNG has ${count} frames of ${width}x${height}, which together exceed the maximum resolution of ${maxResolutionInMP} megapixels. Decode fewer frames with maxFrames, or raise maxResolutionInMP`,
+      count > 1
+        ? `APNG has ${count} frames of ${width}x${height}, which together exceed the maximum resolution of ${maxResolutionInMP} megapixels. Decode fewer frames with maxFrames, or raise maxResolutionInMP`
+        : `PNG dimensions ${width}x${height} exceed the maximum resolution of ${maxResolutionInMP} megapixels`,
     );
+  }
+
+  if (!file.animation || file.frames.length === 0) {
+    return {
+      ...file.header,
+      frames: [{ data: wrap(decodePixels(info, file.idat, mode)), delay: 0 }],
+    } as DecodedFrames<Uint8Array>;
   }
 
   const max = mode === 16 ? 65535 : 255;
