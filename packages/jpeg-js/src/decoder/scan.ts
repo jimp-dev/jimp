@@ -274,6 +274,16 @@ class ScanDecoder {
   }
 
   /**
+   * Whether processRestart() can get past the marker the reader stopped at: a
+   * restart marker, or an invalid one that it skips. It stays at any other.
+   */
+  get canResync() {
+    const marker = this.reader.marker;
+
+    return marker < 0xc0 || (marker >= 0xd0 && marker <= 0xd7);
+  }
+
+  /**
    * Handles the restart marker that should follow a restart interval,
    * resynchronizing like libjpeg's jpeg_resync_to_restart() when the data is
    * corrupt.
@@ -493,6 +503,23 @@ export function decodeScan(
 
         checkTruncated(reader, options, total - mcu - 1, mcusPerLine);
       }
+    }
+
+    // Out of data: nothing is decoded before the next restart, so go straight
+    // to it rather than over each MCU, or a tiny file with many empty scans
+    // takes seconds. checkEnoughData() can't reject those, as a progressive AC
+    // scan may be a few bytes. onRow still needs every row, and arithmetic
+    // decoding goes on past the data.
+    if (decoder.insufficient && !arithmetic && !onRow) {
+      if (!restartInterval || !decoder.canResync) {
+        break;
+      }
+
+      mcu += restartsToGo;
+      restartsToGo = 0;
+      mcuCol = (mcu + 1) % mcusPerLine;
+      mcuRow = Math.floor((mcu + 1) / mcusPerLine);
+      continue;
     }
 
     if (++mcuCol === mcusPerLine) {
