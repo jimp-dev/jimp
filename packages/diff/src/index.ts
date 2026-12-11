@@ -1,8 +1,9 @@
 import { methods } from "@jimp/plugin-resize";
 import { JimpClass, RGBColor } from "@jimp/types";
 import { clone, cssColorToHex, getColorSpace, intToRGBA } from "@jimp/utils";
-import pixelMatch from "pixelmatch";
 import { z } from "zod";
+
+import { pixelmatch } from "./pixelmatch.js";
 
 const THRESHOLD_ERROR = "threshold must be a number between 0 and 1";
 
@@ -148,7 +149,7 @@ export function diff<I extends JimpClass>(
     color: 0x00000000,
   });
 
-  const numDiffPixels = pixelMatch(
+  const numDiffPixels = pixelmatch(
     bmp1.data,
     bmp2.data,
     diff.bitmap.data,

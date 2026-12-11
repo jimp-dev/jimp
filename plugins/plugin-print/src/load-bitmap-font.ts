@@ -1,15 +1,11 @@
 import { Buffer } from "buffer";
 import parseASCII from "parse-bmfont-ascii";
-import parseXML from "parse-bmfont-xml";
 import readBinary from "parse-bmfont-binary";
 import { BmCharacter, BmKerning, BmFont, BmCommonProps } from "./types.js";
 import png from "@jimp/js-png";
 import { createJimp } from "@jimp/core";
 import path from "path";
-import xmlPackage from "simple-xml-to-json";
-import { isWebWorker } from "./runtime.js";
-
-const { convertXML } = xmlPackage;
+import { parseXMLFont } from "./parse-xml-font.js";
 
 const CharacterJimp = createJimp({ formats: [png] });
 const HEADER = Buffer.from([66, 77, 70, 3]);
@@ -54,63 +50,10 @@ function parseFont(file: string, data: Buffer | string): LoadedFont {
   }
 
   if (/.xml$/.test(file) || data.charAt(0) === "<") {
-    if (!isWebWorker) {
-      return parseXML(data);
-    }
-    
-    const json = convertXML(data);
-
-    const font = json.font.children.reduce(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (acc: Record<string, any>, i: any) => ({ ...acc, ...i }),
-      {}
-    );
-    const pages: LoadedFont["pages"] = [];
-    const chars: LoadedFont["chars"] = [];
-    const kernings: LoadedFont["kernings"] = [];
-
-    for (let i = 0; i < font.pages.children.length; i++) {
-      const p = font.pages.children[i].page;
-      const id = parseInt(p.id, 10);
-      pages[id] = parseNumbersInObject(p.file);
-    }
-
-    for (let i = 0; i < font.chars.children.length; i++) {
-      chars.push(parseNumbersInObject(font.chars.children[i].char));
-    }
-
-    for (let i = 0; i < font.kernings.children.length; i++) {
-      kernings.push(parseNumbersInObject(font.kernings.children[i].kerning));
-    }
-
-    return {
-      info: font.info,
-      common: font.common,
-      pages,
-      chars,
-      kernings,
-    } satisfies LoadedFont;
+    return parseXMLFont(data);
   }
 
   return parseASCII(data);
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function parseNumbersInObject<T extends Record<string, any>>(obj: T) {
-  for (const key in obj) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (obj as any)[key] = parseInt(obj[key], 10);
-    } catch {
-      // do nothing
-    }
-
-    if (typeof obj[key] === "object") {
-      parseNumbersInObject(obj[key]);
-    }
-  }
-
-  return obj;
 }
 
 /**

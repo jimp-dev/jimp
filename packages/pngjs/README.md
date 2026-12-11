@@ -205,8 +205,9 @@ Differences you might notice:
 
 In Node.js the package compresses with the built-in `node:zlib`. Its
 `browser` export condition, which bundlers use when they build for browsers,
-swaps that for [pako](https://github.com/nodeca/pako), a port of zlib, so the
-output is the same byte for byte. There's nothing to polyfill or configure.
+swaps that for [pako](https://github.com/nodeca/pako), a port of zlib. With the
+default compression options the output is the same byte for byte. There's nothing
+to polyfill or configure.
 
 Bundled and minified, `decode` alone is 40 KB (14 KB gzipped), and the whole
 package is 70 KB (23 KB gzipped). pngjs's browser build is 205 KB (62 KB
