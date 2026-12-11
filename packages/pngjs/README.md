@@ -125,8 +125,10 @@ the animation says. Returns `{ width, height, frames: [{ data, delay }], plays }
 with `delay` in milliseconds and `plays` the number of times the animation
 plays, 0 for forever. A PNG that isn't animated has one frame and no `plays`.
 
-Takes `decode`'s options, and `maxFrames` to stop early. `decode` returns the
-image viewers without APNG support show.
+Takes `decode`'s options, `maxFrames` to stop early, and `maxResolutionInMP`
+(no limit by default) to reject images over that many megapixels before
+decoding them. It counts all the frames together, as each is the size of the
+image. `decode` returns the image viewers without APNG support show.
 
 ### `readHeader(data)`
 

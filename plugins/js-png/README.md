@@ -29,6 +29,11 @@ Pass `checkCRC: false` to read files with wrong chunk checksums:
 const image = await Jimp.read(buffer, { "image/png": { checkCRC: false } });
 ```
 
+`maxResolutionInMP` (no limit by default) rejects larger images, in megapixels,
+before decoding them. For `readFrames` it limits all frames together, as every
+frame is a full size image. Pass `maxFrames` to read only the first frames of a
+long animation.
+
 ## Encoding options
 
 Pass PNG options to `getBuffer`, `getBase64` or `write`:
