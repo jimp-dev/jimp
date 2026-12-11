@@ -552,16 +552,21 @@ export function createJimp<
     return format;
   }
 
-  /** Set the MIME type, EXIF data and ICC profile of a decoded image */
+  /**
+   * Set the MIME type, EXIF data and ICC profile of a decoded image.
+   * `iccProfile` is passed in when it has already been read from the same
+   * data, as it is for the frames of an animation.
+   */
   function readMetadata(
     image: InstanceType<typeof CustomJimp>,
     format: Format<any>,
     buffer: Buffer,
-    options: ReadOptions | undefined
+    options: ReadOptions | undefined,
+    iccProfile = readIccProfile(buffer)
   ) {
     image.mime = format.mime;
     readExif(image, buffer, { rotate: options?.exifRotate ?? true });
-    image.iccProfile = readIccProfile(buffer);
+    image.iccProfile = iccProfile;
   }
 
   /**
@@ -834,11 +839,16 @@ export function createJimp<
         { maxFrames }
       );
 
+      // Every frame comes from the same encoded data, so its profile is read
+      // once: inflating a PNG's iCCP chunk per frame repeats that work and
+      // keeps a copy of the profile for each of them
+      const iccProfile = readIccProfile(actualBuffer);
+
       return {
         frames: frames.map(({ bitmap, delay }) => {
           const image = new CustomJimp(bitmap) as Instance;
 
-          readMetadata(image, format, actualBuffer, options);
+          readMetadata(image, format, actualBuffer, options, iccProfile);
 
           return delay === undefined ? { image } : { image, delay };
         }),
