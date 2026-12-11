@@ -1,0 +1,11 @@
+{
+  "extends": "@jimp/config-typescript/base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "types": ["node"],
+    // Some classes set their subclass's fields in their constructor, which
+    // the subclass would reset to undefined
+    "useDefineForClassFields": false,
+    "noUncheckedIndexedAccess": false
+  }
+}

@@ -22,8 +22,6 @@ async function maybeUnlink(path) {
 }
 
 // Remove tshy's output
-await maybeUnlink("dist/browser/index-browser.d.mts.map");
-await maybeUnlink("dist/browser/index-browser.mjs.map");
 await maybeUnlink("dist/browser/index.d.ts");
 await maybeUnlink("dist/browser/index.js");
 
@@ -102,7 +100,6 @@ export default [
       {
         file: "dist/browser/index.js",
         format: "es",
-        sourcemap: true,
         inlineDynamicImports: true,
       },
     ],

@@ -21,7 +21,6 @@
     "@jimp/plugin-resize": "workspace:*",
     "@jimp/types": "workspace:*",
     "@jimp/utils": "workspace:*",
-    "pixelmatch": "^5.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -29,7 +28,6 @@
     "@jimp/config-typescript": "workspace:*",
     "@jimp/core": "workspace:*",
     "@jimp/test-utils": "workspace:*",
-    "@types/pixelmatch": "^5.2.6",
     "eslint": "^10.15.0",
     "tshy": "~4.0.0",
     "typescript": "^7.0.2",

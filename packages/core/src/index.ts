@@ -16,7 +16,6 @@ import {
   scanIterator,
   SRGB,
 } from "@jimp/utils";
-import { to } from "await-to-js";
 import { hasFileSystem, readFile, writeFile } from "@jimp/file-ops";
 import mime from "mime/lite.js";
 import Mime from "mime/Mime.js";
@@ -106,9 +105,11 @@ async function loadInput(url: string | ImageInput): Promise<ImageInput> {
     return readFile(url);
   }
 
-  const [fetchErr, response] = await to(fetch(url));
+  let response: Response;
 
-  if (fetchErr) {
+  try {
+    response = await fetch(url);
+  } catch {
     throw new Error(`Could not load Buffer from URL: ${url}`);
   }
 
@@ -116,9 +117,11 @@ async function loadInput(url: string | ImageInput): Promise<ImageInput> {
     throw new Error(`HTTP Status ${response.status} for url ${url}`);
   }
 
-  const [arrayBufferErr, data] = await to(response.arrayBuffer());
+  let data: ArrayBuffer;
 
-  if (arrayBufferErr) {
+  try {
+    data = await response.arrayBuffer();
+  } catch {
     throw new Error(`Could not load Buffer from ${url}`);
   }
 
