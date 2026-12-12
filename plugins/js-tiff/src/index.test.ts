@@ -1,6 +1,7 @@
 import { expect, test, describe } from "vitest";
 import { createJimp } from "@jimp/core";
 import { getTestImagePath } from "@jimp/test-utils";
+import utif from "utif2";
 
 import tiff from "./index.js";
 
@@ -133,6 +134,22 @@ describe("TIFF", () => {
 
     // eslint-disable-next-line no-control-regex
     expect(buffer.toString()).toMatch(/^MM\u0000*\u0000/);
+  });
+
+  test("exports alpha as unassociated, as the colors aren't premultiplied", async () => {
+    const image = jimp.fromBitmap({
+      width: 2,
+      height: 1,
+      data: [0xa0c58107, 0x336699ff],
+    });
+    const buffer = await image.getBuffer("image/tiff");
+    const [page] = utif.decode(buffer);
+
+    utif.decodeImage(buffer, page!);
+
+    // ExtraSamples: 2 is unassociated alpha, 1 would mean premultiplied
+    expect(page!.t338).toEqual([2]);
+    expect([...page!.data]).toEqual([160, 197, 129, 7, 51, 102, 153, 255]);
   });
 
   test("round trips an exported TIFF", async () => {
