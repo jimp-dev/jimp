@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readFile } from "node:fs/promises";
-import { inflateSync } from "node:zlib";
+import { crc32, inflateSync } from "node:zlib";
 
 import { Jimp } from "./index.js";
 
@@ -77,6 +77,74 @@ function pngChunks(png: Buffer) {
   }
 
   return chunks;
+}
+
+/** A PNG chunk, with its length and CRC */
+function pngChunk(type: string, data: Buffer) {
+  const chunk = Buffer.alloc(data.length + 12);
+
+  chunk.writeUInt32BE(data.length);
+  chunk.write(type, 4, "latin1");
+  data.copy(chunk, 8);
+  chunk.writeUInt32BE(
+    crc32(chunk.subarray(4, 8 + data.length)) >>> 0,
+    8 + data.length,
+  );
+
+  return chunk;
+}
+
+/**
+ * An animated PNG of `frames` frames, all the image of `png`, which keeps the
+ * chunks before its image data, including iCCP
+ */
+function animate(png: Buffer, frames: number) {
+  const chunks = pngChunks(png);
+  const idat = chunks.find(({ type }) => type === "IDAT")!.data;
+  const count = Buffer.alloc(8);
+  const parts: Buffer[] = [png.subarray(0, 8)];
+  let sequence = 0;
+
+  count.writeUInt32BE(frames);
+
+  /** A frame the size of the image, shown for a hundredth of a second */
+  const control = () => {
+    const fctl = Buffer.alloc(26);
+
+    fctl.writeUInt32BE(sequence++);
+    fctl.writeUInt32BE(1, 4);
+    fctl.writeUInt32BE(1, 8);
+    fctl.writeUInt16BE(1, 20);
+
+    return pngChunk("fcTL", fctl);
+  };
+
+  for (const { type, data } of chunks) {
+    if (type === "IEND") {
+      break;
+    }
+
+    // acTL and the first frame's fcTL come before the image data, which the
+    // animation shows as its first frame
+    if (type === "IDAT") {
+      parts.push(pngChunk("acTL", count), control());
+    }
+
+    parts.push(pngChunk(type, data));
+  }
+
+  for (let frame = 1; frame < frames; frame++) {
+    const fdat = Buffer.alloc(4 + idat.length);
+
+    parts.push(control());
+    fdat.writeUInt32BE(sequence++);
+    idat.copy(fdat, 4);
+    parts.push(pngChunk("fdAT", fdat));
+  }
+
+  parts.push(pngChunk("IEND", Buffer.alloc(0)));
+
+  return Buffer.concat(parts);
 }
 
 /** The ICC profile in a PNG's iCCP chunk */
@@ -247,5 +315,22 @@ describe("ICC profile", () => {
 
     expect((await Jimp.fromBuffer(fits)).iccProfile).toHaveLength(limit);
     expect((await Jimp.fromBuffer(over)).iccProfile).toBeUndefined();
+  });
+
+  test("reads an animation's profile once for all its frames", async () => {
+    const image = new Jimp({ width: 1, height: 1, color: "#ff0000" });
+
+    image.iccProfile = Buffer.from(await displayP3);
+
+    const { frames } = await Jimp.fromBufferFrames(
+      animate(Buffer.from(await image.getBuffer("image/png")), 8),
+    );
+
+    expect(frames).toHaveLength(8);
+    expect(frames[7]!.image.iccProfile).toEqual(await displayP3);
+
+    // Reading it per frame inflates the iCCP chunk, and keeps what it
+    // inflates to, once for every frame
+    expect(new Set(frames.map(({ image }) => image.iccProfile)).size).toBe(1);
   });
 });
