@@ -73,7 +73,6 @@ export const JimpMime = {
   tiff: tiff().mime,
 };
 
-// TODO: This doesn't document the constructor of the class
 /**
  * @class
  *
@@ -82,6 +81,33 @@ export const JimpMime = {
  * - Read an image into a "bit map" (a collection of pixels)
  * - Modify the bit map through methods that change the pixels
  * - Write the bit map back to an image buffer
+ *
+ * #### Constructor options
+ *
+ * `new Jimp(options?)` takes a `JimpConstructorOptions`, in one of
+ * two forms:
+ *
+ * - A blank image (`JimpSimpleConstructorOptions`): `width` and
+ *   `height` (in pixels) are required. All pixels start transparent
+ *   black unless `color` is set. `color` can be a `0xRRGGBBAA`
+ *   number, used as the pixel value, or a CSS color string,
+ *   converted to the image's color space; either way it also
+ *   becomes the default `background` color for new pixels.
+ * - Raw RGBA pixels (`RawImageData`): `width`, `height`, and
+ *   `data` are required. `data` is 4 bytes per pixel and must be
+ *   exactly `width * height * 4` bytes long. It can be a
+ *   `Buffer`, `Uint8Array`, `Uint8ClampedArray`, or an array of
+ *   `0xRRGGBBAA` numbers (a canvas `ImageData` fits this shape).
+ *   A `Buffer` is used without copying, so the image and the
+ *   caller share it; any other `data` is copied.
+ *
+ * Both forms accept `colorSpace`, `"srgb"` (the default) or
+ * `"display-p3"`; Display P3 images carry a Display P3 ICC
+ * profile. With no options, the result is an empty 0x0 image.
+ *
+ * @param options - A blank image (`width`, `height`, optional
+ *   `color` and `colorSpace`) or raw pixels (`width`, `height`,
+ *   `data`, optional `colorSpace`). See `JimpConstructorOptions`.
  *
  * @example
  *
