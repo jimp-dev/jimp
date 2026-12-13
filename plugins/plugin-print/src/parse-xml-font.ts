@@ -1,9 +1,10 @@
 import type { LoadedFont } from "./load-bitmap-font.js";
 
 // Comments, CDATA and processing instructions are matched so that the tags in
-// them are skipped
+// them are skipped. One that isn't closed runs to the end of the file, so a
+// file of unclosed ones isn't searched to the end from each one.
 const TAG =
-  /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<([a-z]+)\b((?:"[^"]*"|'[^']*'|[^"'<>])*)>/gi;
+  /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)|<([a-z]+)\b((?:"[^"]*"|'[^']*'|[^"'<>])*)>/gi;
 const ATTRIBUTE = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
 const ENTITIES: Record<string, string> = {
@@ -19,7 +20,7 @@ function decodeEntities(value: string) {
     /&(?:#x([\da-f]+)|#(\d+)|([a-z]+));/gi,
     (entity, hex?: string, decimal?: string, name?: string) => {
       if (name) {
-        return ENTITIES[name] ?? entity;
+        return Object.hasOwn(ENTITIES, name) ? ENTITIES[name]! : entity;
       }
 
       const codePoint = hex ? parseInt(hex, 16) : parseInt(decimal!, 10);

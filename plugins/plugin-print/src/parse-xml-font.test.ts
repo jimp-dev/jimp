@@ -71,6 +71,14 @@ describe("parseXMLFont", () => {
     expect(kernings).toEqual([]);
   });
 
+  test("leaves unknown entities as they are", () => {
+    const { info } = parseXMLFont(
+      FONT.replace('face="Tom', 'face="&constructor; &foo; &#x110000; Tom'),
+    );
+
+    expect(info.face).toBe('&constructor; &foo; &#x110000; Tom & "Jerry" >');
+  });
+
   test("throws for other XML", () => {
     expect(() => parseXMLFont("<svg><font/></svg>")).toThrow(
       "XML bitmap font doesn't have a <font> root",
@@ -86,8 +94,18 @@ describe("parseXMLFont", () => {
   test("is fast for malformed XML", () => {
     const start = performance.now();
 
-    for (const part of ["<", "<a", '<a "', "<a b=", "<!--", "&#", "<font "]) {
-      expect(() => parseXMLFont("<" + part.repeat(5_000))).toThrow();
+    for (const part of [
+      "<",
+      "<a",
+      '<a "',
+      "<a b=",
+      "<!--",
+      "<![CDATA[",
+      "<?",
+      "&#",
+      "<font ",
+    ]) {
+      expect(() => parseXMLFont("<" + part.repeat(50_000))).toThrow();
     }
 
     expect(performance.now() - start).toBeLessThan(5_000);
