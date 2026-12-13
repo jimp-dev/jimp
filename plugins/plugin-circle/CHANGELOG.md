@@ -1,3 +1,19 @@
+# v2.3.1 (Sun Dec 13 2026)
+
+:tada: This release contains work from a new contributor! :tada:
+
+Thank you, Muhammad Rafay Ali ([@RafuCyberSec](https://github.com/RafuCyberSec)), for all your work!
+
+#### 🐛 Bug Fix
+
+- fix(plugin-circle): scale existing alpha at the antialiased edge [#1584](https://github.com/jimp-dev/jimp/pull/1584) ([@RafuCyberSec](https://github.com/RafuCyberSec))
+
+#### Authors: 1
+
+- Muhammad Rafay Ali ([@RafuCyberSec](https://github.com/RafuCyberSec))
+
+---
+
 # v2.1.0 (Tue Nov 24 2026)
 
 #### 📝 Documentation

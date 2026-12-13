@@ -1,3 +1,19 @@
+# v2.3.1 (Sun Dec 13 2026)
+
+:tada: This release contains work from a new contributor! :tada:
+
+Thank you, Mohamed Bedr ([@slaymed](https://github.com/slaymed)), for all your work!
+
+#### 🐛 Bug Fix
+
+- Mark the alpha of single-image TIFFs as unassociated [#1585](https://github.com/jimp-dev/jimp/pull/1585) ([@slaymed](https://github.com/slaymed))
+
+#### Authors: 1
+
+- Mohamed Bedr ([@slaymed](https://github.com/slaymed))
+
+---
+
 # v2.1.0 (Tue Nov 24 2026)
 
 #### 📝 Documentation
