@@ -59,10 +59,10 @@
   "type": "module",
   "dependencies": {
     "@jimp/core": "workspace:*",
+    "@jimp/image-q": "workspace:*",
     "@jimp/types": "workspace:*",
     "@jimp/utils": "workspace:*",
-    "bmp-ts": "^1.2.0",
-    "image-q": "^4.0.0"
+    "bmp-ts": "^1.2.0"
   },
   "publishConfig": {
     "access": "public"

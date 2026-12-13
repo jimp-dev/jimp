@@ -115,8 +115,6 @@
     "opentype.js": "^2.0.0",
     "parse-bmfont-ascii": "^1.0.6",
     "parse-bmfont-binary": "^1.0.6",
-    "parse-bmfont-xml": "^1.1.6",
-    "simple-xml-to-json": "^1.2.7",
     "zod": "^4.6.7"
   },
   "publishConfig": {

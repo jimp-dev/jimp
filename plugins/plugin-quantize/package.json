@@ -61,8 +61,8 @@
   },
   "sideEffects": false,
   "dependencies": {
+    "@jimp/image-q": "workspace:*",
     "buffer": "^6.0.3",
-    "image-q": "^4.0.0",
     "zod": "^4.6.7"
   },
   "module": "./dist/esm/index.js"

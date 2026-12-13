@@ -1,5 +1,5 @@
 import * as BMP from "bmp-ts";
-import { buildPaletteSync, utils } from "image-q";
+import { buildPaletteSync, utils } from "@jimp/image-q";
 
 import { cssColorToHex, scan } from "@jimp/utils";
 import { Bitmap, Format } from "@jimp/types";

@@ -1,7 +1,6 @@
-// Browsers: use pako, a port of zlib, so output matches Node's byte for byte
-// and every deflate level and strategy works the same way.
-import { deflate as pakoDeflate } from "pako";
-import type { Z_Strategy } from "pako";
+// Browsers: use pako, a port of zlib, so every deflate level and strategy works.
+// Output matches Node's byte for byte with the default strategy (Z_RLE).
+import { deflate as pakoDeflate } from "pako/lib/deflate.js";
 
 import { crc32Js } from "./crc.js";
 import { inflateRawJs } from "./inflate-js.js";
@@ -27,7 +26,7 @@ export function deflate(data: Uint8Array, options: DeflateOptions) {
     Object.fromEntries(
       Object.entries({
         level,
-        strategy: strategy as Z_Strategy | undefined,
+        strategy,
         windowBits,
         memLevel,
         chunkSize,
