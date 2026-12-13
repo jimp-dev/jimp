@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readFile } from "node:fs/promises";
-import { inflateSync } from "node:zlib";
+import { crc32, inflateSync } from "node:zlib";
 
 import { Jimp } from "./index.js";
 
@@ -220,6 +220,35 @@ describe("ICC profile", () => {
     // can't describe
     expect(output[25]).toBe(0);
     expect(pngProfile(output)).toBeUndefined();
+  });
+
+  test("ignores an iCCP chunk that ends early", async () => {
+    const image = new Jimp({ width: 1, height: 1, color: "#ff0000" });
+
+    image.iccProfile = await displayP3;
+
+    const png = Buffer.from(await image.getBuffer("image/png"));
+    const start = png.indexOf("iCCP") - 4;
+    const length = png.readUInt32BE(start);
+    // Drop the last 8 bytes of the compressed profile, keeping the chunk valid
+    const data = png.subarray(start + 8, start + 8 + length - 8);
+    const chunk = Buffer.alloc(data.length + 12);
+
+    chunk.writeUInt32BE(data.length);
+    data.copy(chunk, 8);
+    chunk.write("iCCP", 4, "latin1");
+    chunk.writeUInt32BE(
+      crc32(chunk.subarray(4, 8 + data.length)),
+      8 + data.length,
+    );
+
+    const truncated = Buffer.concat([
+      png.subarray(0, start),
+      chunk,
+      png.subarray(start + 12 + length),
+    ]);
+
+    expect((await Jimp.fromBuffer(truncated)).iccProfile).toBeUndefined();
   });
 
   test("ignores an iCCP chunk that inflates past the limit", async () => {

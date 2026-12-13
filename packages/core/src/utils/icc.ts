@@ -177,16 +177,24 @@ function inflateProfile(compressed: Buffer) {
     offset < compressed.length && !tooLarge && !stream.ended;
     offset += PNG_PROFILE_CHUNK
   ) {
-    const end = Math.min(offset + PNG_PROFILE_CHUNK, compressed.length);
-
-    stream.push(compressed.subarray(offset, end), end === compressed.length);
+    // Never finishing the stream ourselves: pako 1 returns what it has so far
+    // without an error for data that ends early
+    stream.push(compressed.subarray(offset, offset + PNG_PROFILE_CHUNK), false);
 
     if (stream.err) {
       throw new Error(`Invalid PNG colour profile: ${stream.msg}`);
     }
   }
 
-  return tooLarge ? undefined : Buffer.concat(parts);
+  if (tooLarge) {
+    return undefined;
+  }
+
+  if (!stream.ended) {
+    throw new Error("Invalid PNG colour profile: it ends early");
+  }
+
+  return Buffer.concat(parts);
 }
 
 /** Inflates the profile in the iCCP chunk */
