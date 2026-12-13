@@ -50,7 +50,8 @@ export const methods = {
       if (radius - curR <= 0.0) {
         image.bitmap.data[idx + 3] = 0;
       } else if (radius - curR < 1.0) {
-        image.bitmap.data[idx + 3] = 255 * (radius - curR);
+        image.bitmap.data[idx + 3] =
+          image.bitmap.data[idx + 3]! * (radius - curR);
       }
     });
 
