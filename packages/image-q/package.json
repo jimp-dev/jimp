@@ -1,6 +1,6 @@
 {
   "name": "@jimp/image-q",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": "Color quantization, in pure JavaScript. A fork of image-q without its dependencies.",
   "files": [
     "dist",
