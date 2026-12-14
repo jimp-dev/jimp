@@ -1,6 +1,6 @@
 import { inflateRaw } from "./zlib.js";
 
-/** The most a compressed metadata chunk (zTXt, iTXt, iCCP) may inflate to */
+/** The most a file's compressed metadata (zTXt, iTXt, iCCP) may inflate to */
 export const MAX_METADATA_LENGTH = 16 * 1024 * 1024;
 
 /** Deflate can't compress better than this */
