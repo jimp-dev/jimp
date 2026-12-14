@@ -39,6 +39,15 @@ describe("colorDiff", () => {
     ).toEqual(1);
   });
 
+  test("opposing color and alpha differences stay within the maximum", () => {
+    const white = { r: 255, g: 255, b: 255, a: 0 };
+    const black = { r: 0, g: 0, b: 0 };
+
+    expect(colorDiff(white, black)).toEqual(1);
+    expect(colorDiff(black, white)).toEqual(1);
+    expect(colorDiff({ ...white, a: 128 }, black)).toEqual(1);
+  });
+
   test("different alpha", () => {
     expect(
       pct(
