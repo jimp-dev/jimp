@@ -42,31 +42,41 @@ function createTiff(
   return buffer;
 }
 
-/** Build an uncompressed 8 bit RGB TIFF */
+/**
+ * Build an uncompressed RGB TIFF, with an alpha sample of the given
+ * ExtraSamples type if `alpha` is set. 16 bit samples are little endian.
+ */
 function createRgbTiff({
   width,
   height,
   pixels = [],
+  bitsPerSample = 8,
   compression = 1,
+  alpha,
+  samplesPerPixel = alpha === undefined ? 3 : 4,
   extra = [],
 }: {
   width: number;
   height: number;
   pixels?: number[];
+  bitsPerSample?: number;
   compression?: number;
+  alpha?: number;
+  samplesPerPixel?: number;
   extra?: Entry[];
 }) {
   return createTiff(
     (pixelOffset) => [
       [256, LONG, 1, width],
       [257, LONG, 1, height],
-      [258, SHORT, 1, 8],
+      [258, SHORT, 1, bitsPerSample],
       [259, SHORT, 1, compression],
       [262, SHORT, 1, 2],
       [273, LONG, 1, pixelOffset],
-      [277, SHORT, 1, 3],
+      [277, SHORT, 1, samplesPerPixel],
       [278, LONG, 1, height],
       [279, LONG, 1, pixels.length],
+      ...(alpha === undefined ? [] : ([[338, SHORT, 1, alpha]] as Entry[])),
       ...extra,
     ],
     { pixels }
@@ -74,8 +84,9 @@ function createRgbTiff({
 }
 
 /**
- * Build an uncompressed CMYK TIFF, with unassociated alpha if there are 5
- * samples. 16 bit samples are little endian.
+ * Build an uncompressed CMYK TIFF, with alpha of the given ExtraSamples type
+ * (unassociated by default) if there are 5 samples. 16 bit samples are little
+ * endian.
  */
 function createCmykTiff({
   width,
@@ -83,12 +94,14 @@ function createCmykTiff({
   pixels,
   bitsPerSample = 8,
   samplesPerPixel = 4,
+  alpha = 2,
 }: {
   width: number;
   height: number;
   pixels: number[];
   bitsPerSample?: number;
   samplesPerPixel?: number;
+  alpha?: number;
 }) {
   return createTiff(
     (pixelOffset) => [
@@ -101,7 +114,7 @@ function createCmykTiff({
       [277, SHORT, 1, samplesPerPixel],
       [278, LONG, 1, height],
       [279, LONG, 1, pixels.length],
-      ...(samplesPerPixel > 4 ? ([[338, SHORT, 1, 2]] as Entry[]) : []),
+      ...(samplesPerPixel > 4 ? ([[338, SHORT, 1, alpha]] as Entry[]) : []),
     ],
     { pixels }
   );
@@ -175,6 +188,127 @@ describe("TIFF", () => {
     expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
     expect(image.getPixelColor(1, 0)).toBe(0x0000ffff);
   });
+
+  test("un-premultiplies the colors of a TIFF with associated alpha", async () => {
+    const image = await jimp.read(
+      createRgbTiff({
+        width: 4,
+        height: 1,
+        // ExtraSamples: 1 is associated alpha, so the colors are premultiplied
+        alpha: 1,
+        pixels: [
+          100, 50, 120, 128, 30, 60, 90, 40, 255, 0, 0, 255, 10, 20, 30, 0,
+        ],
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0xc764ef80);
+    expect(image.getPixelColor(1, 0)).toBe(0xbfffff28);
+    expect(image.getPixelColor(2, 0)).toBe(0xff0000ff);
+    expect(image.getPixelColor(3, 0)).toBe(0x00000000);
+  });
+
+  test("un-premultiplies 16 bit samples before they're reduced to 8 bits", async () => {
+    const image = await jimp.read(
+      createRgbTiff({
+        width: 2,
+        height: 1,
+        bitsPerSample: 16,
+        alpha: 1,
+        pixels: toUint16LE([
+          0x2000, 0x4000, 0x6000, 0x8000, 0x0100, 0x0080, 0, 0x0180,
+        ]),
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0x4080bf80);
+    expect(image.getPixelColor(1, 0)).toBe(0xaa550001);
+  });
+
+  test("un-premultiplies an RGB TIFF with another extra sample after the alpha", async () => {
+    const image = await jimp.read(
+      createRgbTiff({
+        width: 2,
+        height: 1,
+        samplesPerPixel: 5,
+        // ExtraSamples [1, 0]: associated alpha, then an unspecified sample
+        extra: [[338, SHORT, 2, 1]],
+        pixels: [100, 50, 120, 128, 7, 30, 60, 90, 40, 9],
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0xc764ef80);
+    expect(image.getPixelColor(1, 0)).toBe(0xbfffff28);
+  });
+
+  // Opaque pixels look the same with associated alpha, so these only check
+  // that samples other than an RGB alpha sample aren't used as alpha
+  test.each([
+    [
+      "an 8 bit CMYK TIFF",
+      createCmykTiff({
+        width: 1,
+        height: 1,
+        samplesPerPixel: 5,
+        alpha: 1,
+        pixels: [0, 255, 255, 0, 255],
+      }),
+      0xff0000ff,
+    ],
+    [
+      "a 32 bit float RGB TIFF",
+      createRgbTiff({
+        width: 1,
+        height: 1,
+        bitsPerSample: 32,
+        alpha: 1,
+        extra: [[339, SHORT, 1, 3]],
+        pixels: [
+          ...Buffer.concat(
+            [1, 0, 1, 1].map((value) => {
+              const sample = Buffer.alloc(4);
+              sample.writeFloatLE(value);
+              return sample;
+            })
+          ),
+        ],
+      }),
+      0xff00ffff,
+    ],
+    [
+      "an RGB TIFF without an alpha sample",
+      createRgbTiff({
+        width: 2,
+        height: 1,
+        extra: [[338, SHORT, 1, 1]],
+        pixels: [10, 20, 30, 40, 50, 60],
+      }),
+      0x0a141eff,
+    ],
+  ])(
+    "leaves the samples of %s with associated alpha as they are",
+    async (_, buffer, color) => {
+      const image = await jimp.read(buffer);
+
+      expect(image.getPixelColor(0, 0)).toBe(color);
+    }
+  );
+
+  test.each([2, 0])(
+    "keeps the colors of a TIFF with ExtraSamples %i",
+    async (alpha) => {
+      const image = await jimp.read(
+        createRgbTiff({
+          width: 1,
+          height: 1,
+          alpha,
+          pixels: [100, 50, 25, 128],
+        })
+      );
+
+      expect(image.getPixelColor(0, 0)).toBe(0x64321980);
+    }
+  );
 
   // Expected colors match `magick x.tiff -colorspace sRGB rgba:-`
   test("decodes an 8 bit CMYK TIFF", async () => {
