@@ -872,6 +872,18 @@ describe("Write text over image", function () {
     ]);
   });
 
+  test("a word split after a full line doesn't leave a trailing space on it", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const maxWidth = measureText(font, "x".repeat(12)) + 1;
+    const { lines } = splitLines(
+      font,
+      `${"x".repeat(12)} ${"y".repeat(30)}`,
+      maxWidth,
+    );
+
+    expect(lines[0]).toEqual(["x".repeat(12)]);
+  });
+
   test("words that only overflow with their trailing space are kept", async () => {
     const font = await loadFont(fonts.SANS_16_BLACK);
     const maxWidth = measureText(font, "xxxx") + 1;
