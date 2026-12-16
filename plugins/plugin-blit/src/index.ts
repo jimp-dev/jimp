@@ -81,7 +81,15 @@ export const methods = {
     const maxHeight = image.bitmap.height;
     // Draw the source's colours, not its values, if it's in another colour
     // space
-    const srcData = pixelsInColorSpaceOf(src, image);
+    const pixels = pixelsInColorSpaceOf(src, image);
+
+    // A blit can overwrite pixels that the scan has yet to read.
+    const dst = image.bitmap.data;
+    const overlaps =
+      pixels.buffer === dst.buffer &&
+      pixels.byteOffset < dst.byteOffset + dst.byteLength &&
+      dst.byteOffset < pixels.byteOffset + pixels.byteLength;
+    const srcData = overlaps ? new Uint8Array(pixels) : pixels;
 
     scan(src, srcX, srcY, srcW, srcH, function (sx, sy, idx) {
       const xOffset = x + sx - srcX;
