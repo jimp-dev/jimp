@@ -8,6 +8,15 @@ import * as blit from "./index.js";
 
 const Jimp = createJimp({ formats: [jpeg, png], plugins: [blit.methods] });
 
+test("blitting an image onto itself reads the original pixels", () => {
+  const image = Jimp.fromBitmap(makeTestImage("▴▸▾◆"));
+  const expected = image.clone().blit({ src: image.clone(), x: 1, y: 0 });
+
+  image.blit({ src: image, x: 1, y: 0 });
+
+  expect(image.bitmap.data).toEqual(expected.bitmap.data);
+});
+
 describe("Blit over image", function () {
   const targetImg = Jimp.fromBitmap(
     makeTestImage(
