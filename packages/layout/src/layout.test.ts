@@ -370,6 +370,30 @@ describe("grow and shrink", () => {
     ]);
   });
 
+  test("grow below 1 takes only that share of the spare space", async () => {
+    // The filled part of a progress bar at 70%
+    expect(
+      await childBoxes(
+        block({ direction: "row", children: [block({ grow: 0.7 })] }),
+      ),
+    ).toStrictEqual([{ x: 0, y: 0, width: 140, height: 100 }]);
+
+    expect(
+      await childBoxes(
+        block({
+          direction: "row",
+          children: [
+            block({ width: 40, grow: 0.25 }),
+            block({ width: 60, grow: 0.5 }),
+          ],
+        }),
+      ),
+    ).toStrictEqual([
+      { x: 0, y: 0, width: 65, height: 100 },
+      { x: 65, y: 0, width: 110, height: 100 },
+    ]);
+  });
+
   test("a child that hits its max gives the rest to the others", async () => {
     expect(
       await childBoxes(
@@ -410,6 +434,38 @@ describe("grow and shrink", () => {
       { x: 0, y: 0, width: 150, height: 100 },
       { x: 150, y: 0, width: 50, height: 100 },
     ]);
+  });
+
+  test("shrink below 1 takes back only that share of the missing space", async () => {
+    expect(
+      await childBoxes(
+        block({
+          direction: "row",
+          children: [
+            block({ width: 200, shrink: 0.5 }),
+            block({ width: 100, shrink: 0 }),
+          ],
+        }),
+      ),
+    ).toStrictEqual([
+      { x: 0, y: 0, width: 150, height: 100 },
+      { x: 150, y: 0, width: 100, height: 100 },
+    ]);
+  });
+
+  test("distribute shares out what's left when a child with a grow below 1 hits its max", () => {
+    const item = { basis: 0, shrink: 1, min: 0, max: Infinity };
+
+    // The second takes its share of all the space, as in CSS
+    expect(
+      distribute(
+        [
+          { ...item, grow: 0.5, max: 10 },
+          { ...item, grow: 0.25 },
+        ],
+        100,
+      ),
+    ).toStrictEqual([10, 25]);
   });
 
   test("distribute freezes items at their limits", () => {
