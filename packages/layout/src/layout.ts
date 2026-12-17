@@ -274,11 +274,14 @@ export function distribute(items: FlexItem[], space: number) {
     Math.max(item.min, Math.min(item.max, item.basis)),
   );
   const growing = space > sizes.reduce((total, size) => total + size, 0);
-  const frozen = items.map((item) => (growing ? item.grow : item.shrink) === 0);
+  const factor = (item: FlexItem) => (growing ? item.grow : item.shrink);
+  const frozen = items.map((item) => factor(item) === 0);
+  let initialFree: number | undefined;
 
   for (let pass = 0; pass <= items.length; pass++) {
     let free = space;
     let weights = 0;
+    let factors = 0;
 
     items.forEach((item, i) => {
       if (frozen[i]) {
@@ -286,11 +289,20 @@ export function distribute(items: FlexItem[], space: number) {
       } else {
         free -= item.basis;
         weights += growing ? item.grow : item.shrink * item.basis;
+        factors += factor(item);
       }
     });
 
     if (frozen.every(Boolean)) {
       break;
+    }
+
+    initialFree ??= free;
+
+    // Like CSS, factors that add up to less than 1 only take that share of
+    // the space, e.g. `grow: 0.5` on its own takes half of it
+    if (factors < 1 && Math.abs(initialFree * factors) < Math.abs(free)) {
+      free = initialFree * factors;
     }
 
     const targets: number[] = [];
