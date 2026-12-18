@@ -160,9 +160,28 @@ export function resolvePagePath(file: string, page: string) {
   return pagePath;
 }
 
+/**
+ * The pages a font has, as `[id, file]` pairs in id order.
+ *
+ * A page's id is its index in `pages`, and the font gives the ids itself, so
+ * one page numbered 4294967294 leaves an array of that length holding nothing
+ * else. Reading the pages that are there keeps the work to the pages a font
+ * has rather than every index up to its largest id.
+ */
+export function pageEntries(pages: LoadedFont["pages"]) {
+  return Object.keys(pages).flatMap((key) => {
+    const id = Number(key);
+
+    return Number.isInteger(id) && id >= 0
+      ? [[id, pages[id]!] as [number, string]]
+      : [];
+  });
+}
+
 export async function processBitmapFont(file: string, font: LoadedFont) {
   const chars: Record<string, BmCharacter> = {};
   const kernings: Record<string, BmKerning> = {};
+  const entries = pageEntries(font.pages);
 
   for (let i = 0; i < font.chars.length; i++) {
     const char = font.chars[i]!;
@@ -177,14 +196,16 @@ export async function processBitmapFont(file: string, font: LoadedFont) {
       font.kernings[i]!.amount;
   }
 
-  return {
-    ...font,
-    chars,
-    kernings,
-    pages: await Promise.all(
-      font.pages.map((page) => readPage(resolvePagePath(file, page)))
-    ),
-  };
+  const read = await Promise.all(
+    entries.map(([, page]) => readPage(resolvePagePath(file, page))),
+  );
+  const pages: (typeof read)[number][] = [];
+
+  entries.forEach(([id], index) => {
+    pages[id] = read[index]!;
+  });
+
+  return { ...font, chars, kernings, pages };
 }
 
 const PNG_ONLY =

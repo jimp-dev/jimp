@@ -1,5 +1,6 @@
 import {
   loadBitmapFontData,
+  pageEntries,
   processBitmapFont,
   resolvePagePath,
 } from "./load-bitmap-font.js";
@@ -68,7 +69,7 @@ export async function loadFont(file: string) {
       const data = await loadBitmapFontData(await fs.readFile(file));
 
       // Otherwise Jimp.read would fall back to fetching a missing page
-      for (const page of data.pages) {
+      for (const [, page] of pageEntries(data.pages)) {
         const pagePath = resolvePagePath(file, page);
 
         if (!existsSync(pagePath)) {
