@@ -106,6 +106,20 @@ describe("ICO", () => {
     expect(decoded.width).toBe(40);
   });
 
+  test("maxResolutionInMP defaults to 100 megapixels", async () => {
+    // The PNG inside claims 10100x10000, 101 megapixels, whatever the ICO
+    // directory says. It's checked before decoding, so the wrong CRC in
+    // the patched IHDR doesn't matter.
+    const image = Buffer.from(createPng(3, 2, 0xff0000ff));
+
+    image.writeUInt32BE(10_100, 16);
+    image.writeUInt32BE(10_000, 20);
+
+    await expect(jimp.fromBuffer(createIco([image]))).rejects.toThrow(
+      "ICO dimensions 10100x10000 exceed the maximum resolution of 100 megapixels",
+    );
+  });
+
   describe("decode", () => {
     test("decodes a PNG image", async () => {
       const image = await jimp.read(createIco([createPng(3, 2, 0x11223380)]));

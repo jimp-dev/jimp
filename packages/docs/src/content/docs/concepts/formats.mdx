@@ -43,7 +43,7 @@ Lossless, with full transparency. The best default for anything that isn't a pho
 
 - **Encoder and decoder:** [@jimp/pngjs](https://github.com/jimp-dev/jimp/tree/main/packages/pngjs), Jimp's fork of [pngjs](https://www.npmjs.com/package/pngjs).
 - **Encode options:** `colorType`, `filterType`, `deflateLevel`, `deflateStrategy`, `bitDepth`, `bgColor` and `icc`. By default Jimp picks the smallest format that loses nothing: a palette for images with 256 colors or fewer, grayscale (down to 1 bit per pixel) for gray ones, and no alpha channel for opaque ones. See [PNG options](/jimp/methods/get-buffer/#png).
-- **Decode options:** `checkCRC` (default `true`) throws when a chunk the image needs has the wrong checksum. Like browsers, Jimp ignores bytes after the end of the image, which some tools write, and reads files whose end marker is missing. 16-bit PNGs are decoded to 8 bits per channel. `maxResolutionInMP` (no limit by default) rejects larger images. With `readFrames` it limits all frames together.
+- **Decode options:** `checkCRC` (default `true`) throws when a chunk the image needs has the wrong checksum. Like browsers, Jimp ignores bytes after the end of the image, which some tools write, and reads files whose end marker is missing. 16-bit PNGs are decoded to 8 bits per channel. `maxResolutionInMP` (default `100`) rejects larger images. With `readFrames` it limits all frames together.
 - **Animation:** `Jimp.read` reads the image that viewers without APNG support show, usually the first frame. [`Jimp.readFrames`](/jimp/methods/read-frames/) reads every frame of an APNG. Jimp doesn't write APNGs.
 - **Color profiles:** an `iCCP` profile is read on decode and written back on encode. See [Color Spaces](/jimp/guides/color-spaces/).
 
@@ -97,7 +97,7 @@ Windows icons and cursors, mostly used for favicons. An ICO file holds several i
 
 - **Reading:** `.ico` and `.cur` files, with images stored as PNG or as BMP (1 to 32 bits per pixel, with the transparency mask). Jimp decodes the largest image unless you pick one.
 - **Writing:** `.ico` files, each image stored as a 32-bit PNG, so transparency is kept. By default the icon holds one image, scaled down to fit in 256 × 256 if it's larger.
-- **Decode options:** `size` decodes the smallest image whose longest side is at least that size (or the largest, if they're all smaller), and `index` decodes the image at that position.
+- **Decode options:** `size` decodes the smallest image whose longest side is at least that size (or the largest, if they're all smaller), and `index` decodes the image at that position. `maxResolutionInMP` (default `100`) rejects larger images.
 - **Encode options:** `sizes` writes one image per size, each scaled to fit in a square of that size with the aspect ratio kept. See [ICO options](/jimp/methods/get-buffer/#ico).
 - **Two MIME types:** like BMP, `@jimp/js-ico` registers `image/x-icon` and `image/vnd.microsoft.icon` (its `msIcon` export). Files are read as `image/x-icon`, and `JimpMime.ico` is `"image/x-icon"`.
 

@@ -47,8 +47,9 @@ export interface DecodeIcoOptions {
   size?: number;
   /**
    * Largest image, in megapixels, that will be decoded. Checked against the
-   * chosen image's own header before it's decoded.
-   * @default Infinity
+   * chosen image's own header before it's decoded. Pass `Infinity` for no
+   * limit.
+   * @default 100
    */
   maxResolutionInMP?: number;
 }
@@ -286,18 +287,19 @@ function decodeBmp({ data, index, width, height, bitDepth }: Entry): Bitmap {
 
 function decode(data: Buffer, options: DecodeIcoOptions = {}): Bitmap {
   const entry = pickEntry(readEntries(data), options);
-  const { maxResolutionInMP } = options;
+  const { maxResolutionInMP = 100 } = options;
 
-  if (
-    maxResolutionInMP !== undefined &&
-    Math.abs(entry.width * entry.height) > maxResolutionInMP * 1_000_000
-  ) {
+  if (Math.abs(entry.width * entry.height) > maxResolutionInMP * 1_000_000) {
     throw new Error(
       `ICO dimensions ${entry.width}x${Math.abs(entry.height)} exceed the maximum resolution of ${maxResolutionInMP} megapixels`,
     );
   }
 
-  return entry.format === "png" ? png().decode(entry.data) : decodeBmp(entry);
+  // Forward the limit, so a raised (or removed) ICO limit isn't capped again
+  // by the PNG decoder's own default
+  return entry.format === "png"
+    ? png().decode(entry.data, { maxResolutionInMP })
+    : decodeBmp(entry);
 }
 
 /** Scale the image to fit in a square of the given size */
