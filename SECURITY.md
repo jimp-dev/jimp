@@ -26,7 +26,7 @@ Please include:
 
 Crafted images that make Jimp crash, hang or exhaust memory are in scope, including in the bundled decoders and their dependencies.
 
-The JPEG, BMP, GIF and TIFF decoders already reject images over the `maxResolutionInMP` decode limit (100 megapixels by default), so a large image within that limit isn't a vulnerability on its own.
+The JPEG, PNG, BMP, GIF, TIFF and ICO decoders already reject images over the `maxResolutionInMP` decode limit (100 megapixels by default), so a large image within that limit isn't a vulnerability on its own.
 
 ## What to expect
 

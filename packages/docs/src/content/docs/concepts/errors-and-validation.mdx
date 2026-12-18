@@ -193,7 +193,7 @@ Serve the image from your own origin, enable CORS on its server, or load it thro
 
 ### Size limits
 
-To protect against huge or malicious files, the JPEG, GIF, TIFF and BMP decoders refuse images over 100 megapixels by default, and so does the `@jimp/wasm-svg` plugin for the size it would render:
+To protect against huge or malicious files, the JPEG, PNG, GIF, TIFF, BMP and ICO decoders refuse images over 100 megapixels by default, and so does the `@jimp/wasm-svg` plugin for the size it would render:
 
 | Format | Message                                                                       |
 | ------ | ----------------------------------------------------------------------------- |
@@ -202,6 +202,8 @@ To protect against huge or malicious files, the JPEG, GIF, TIFF and BMP decoders
 | TIFF   | `TIFF dimensions 800x600 exceed the maximum resolution of 0.1 megapixels`      |
 | All GIF or APNG frames or TIFF pages, with [`readFrames`](/jimp/methods/read-frames/) | `GIF has 500 frames of 500x500, which together exceed the maximum resolution of 100 megapixels. Decode fewer frames with maxFrames, or raise maxResolutionInMP` |
 | BMP    | `BMP dimensions 800x600 exceed the maximum resolution of 0.1 megapixels`       |
+| PNG    | `PNG dimensions 800x600 exceed the maximum resolution of 0.1 megapixels`       |
+| ICO    | `ICO dimensions 800x600 exceed the maximum resolution of 0.1 megapixels`       |
 | SVG    | `SVG dimensions 100000x100000 exceed the maximum resolution of 100 megapixels. Use the width, height or scale option to render it smaller.` |
 
 If you trust the file, raise the limit with decode options, as described in [Reading Large Images](/jimp/guides/reading-large-images/):

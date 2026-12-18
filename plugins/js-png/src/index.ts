@@ -62,18 +62,14 @@ export interface DecodePngOptions {
    * Largest image, in megapixels, that will be decoded. Larger images are
    * rejected before any pixel memory is allocated. Each frame of an animated
    * PNG is the image's size, so with `decodeFrames` this limits all the
-   * frames together.
-   * @default Infinity
+   * frames together. Pass `Infinity` for no limit.
+   * @default 100
    */
   maxResolutionInMP?: number | undefined;
 }
 
 /** Throw if the PNG's header says it's larger than `maxResolutionInMP` */
-function checkResolution(data: Uint8Array, maxResolutionInMP?: number) {
-  if (maxResolutionInMP === undefined) {
-    return;
-  }
-
+function checkResolution(data: Uint8Array, maxResolutionInMP: number) {
   const { width, height } = readHeader(data);
 
   if (width * height > maxResolutionInMP * 1_000_000) {
@@ -160,7 +156,7 @@ export default function png() {
       );
     },
     decode: (data, options?: DecodePngOptions) => {
-      checkResolution(data, options?.maxResolutionInMP);
+      checkResolution(data, options?.maxResolutionInMP ?? 100);
 
       // Jimp bitmaps are 8-bit, so samples are always rescaled to 8 bits
       const result = decode(data, { checkCRC: options?.checkCRC });
@@ -177,12 +173,14 @@ export default function png() {
       options?: DecodePngOptions,
       { maxFrames = Infinity } = {},
     ) => {
-      checkResolution(data, options?.maxResolutionInMP);
+      const maxResolutionInMP = options?.maxResolutionInMP ?? 100;
+
+      checkResolution(data, maxResolutionInMP);
 
       const { width, height, frames, plays } = decodeFrames(data, {
         checkCRC: options?.checkCRC,
         maxFrames,
-        maxResolutionInMP: options?.maxResolutionInMP,
+        maxResolutionInMP,
       });
 
       if (plays === undefined) {
