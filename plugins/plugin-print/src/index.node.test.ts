@@ -276,6 +276,38 @@ describe("Write text over image", function () {
     }
   });
 
+  test("Jimp loads a font whose page id is a large number", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "jimp-font-"));
+    const fontFile = path.join(dir, "font.xml");
+    const page = new Jimp({ width: 4, height: 4, color: 0x0000ffff });
+    // A page id is the index of the font's pages, so the font picks it: the
+    // largest one an array can hold has over four billion indexes before it
+    const id = 4294967294;
+
+    try {
+      await fs.writeFile(
+        path.join(dir, "font_0.png"),
+        await page.getBuffer("image/png"),
+      );
+      await fs.writeFile(
+        fontFile,
+        [
+          '<font><info face="test" />',
+          '<common lineHeight="4" base="4" scaleW="4" scaleH="4" pages="1" />',
+          `<page id="${id}" file="font_0.png" />`,
+          `<char id="65" x="0" y="0" width="4" height="4" xoffset="0" yoffset="0" xadvance="4" page="${id}" />`,
+          "</font>",
+        ].join(""),
+      );
+
+      const font = await loadFont(fontFile);
+
+      expect(font.pages[id]?.bitmap.width).toBe(4);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("loadFont throws a clear error when not given a path", async () => {
     // e.g. v0's Jimp.FONT_SANS_32_BLACK, which is undefined in v1
     await expect(loadFont(undefined as unknown as string)).rejects.toThrow(
