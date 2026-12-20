@@ -37,9 +37,10 @@ const PNG_SIGNATURE = Buffer.from([
 ]);
 const PNG_PROFILE_NAME = "ICC Profile";
 /**
- * The most a PNG's iCCP chunk may inflate to, the limit @jimp/pngjs puts on
- * compressed metadata as well. Deflate packs a megabyte of zeros into a
- * kilobyte, so without a limit a small chunk inflates to gigabytes.
+ * The most a PNG's iCCP chunk may inflate to. @jimp/pngjs has the same limit,
+ * but on all of a file's compressed metadata together (iCCP, zTXt and iTXt),
+ * so it can drop a profile that this reads. Deflate packs a megabyte of zeros
+ * into a kilobyte, so without a limit a small chunk inflates to gigabytes.
  */
 const MAX_PNG_PROFILE_LENGTH = 16 * 1024 * 1024;
 /** How much of the compressed profile to inflate at a time */

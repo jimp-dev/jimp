@@ -17,7 +17,12 @@ import type {
   RenderingIntent,
 } from "./types.js";
 import { crc32 } from "./zlib.js";
-import { MAX_METADATA_LENGTH, inflateZlib } from "./zlib-stream.js";
+import {
+  MAX_METADATA_LENGTH,
+  checkZlibHeader,
+  inflateZlib,
+  maxInflatedLength,
+} from "./zlib-stream.js";
 
 /** An APNG fcTL chunk */
 export interface FrameControl {
@@ -73,6 +78,11 @@ export interface ReadOptions {
    * Returns undefined if the data ends before then.
    */
   headersOnly?: boolean;
+  /**
+   * The most the file's compressed metadata may inflate to. Defaults to
+   * MAX_METADATA_LENGTH; tests set a smaller one.
+   */
+  maxMetadataLength?: number;
 }
 
 function readUint32(data: Uint8Array, offset: number) {
@@ -189,17 +199,31 @@ interface MetadataBudget {
  * metadata, and so is the rest of the file's.
  */
 function inflateMetadata(data: Uint8Array, budget: MetadataBudget) {
-  // One byte over what's left, so a chunk that fills the budget exactly can
-  // be told apart from one that goes past it
-  const inflated =
-    budget.left > 0 ? inflateZlib(data, budget.left + 1) : undefined;
+  if (budget.left <= 0) {
+    throw new Error("A file's compressed metadata inflates past the limit");
+  }
 
-  if (!inflated || inflated.length > budget.left) {
+  // A broken header costs nothing to find, so it leaves the budget alone
+  checkZlibHeader(data);
+
+  let inflated: Uint8Array;
+
+  try {
+    // One byte over what's left, so a chunk that fills the budget exactly can
+    // be told apart from one that goes past it
+    inflated = inflateZlib(data, budget.left + 1);
+  } catch (error) {
+    // A stream can inflate to the limit and then turn out to be broken. Count
+    // what it may have inflated to, or a file could carry any number of them
+    budget.left -= Math.min(budget.left, maxInflatedLength(data.length));
+
+    throw error;
+  }
+
+  if (inflated.length > budget.left) {
     budget.left = 0;
 
-    throw new Error(
-      `A file's compressed metadata may inflate to ${MAX_METADATA_LENGTH} bytes`,
-    );
+    throw new Error("A file's compressed metadata inflates past the limit");
   }
 
   budget.left -= inflated.length;
@@ -410,7 +434,9 @@ export function readPng(
   let file: PngFile | undefined;
   let seenIdat = false;
   let offset = PNG_SIGNATURE.length;
-  const budget: MetadataBudget = { left: MAX_METADATA_LENGTH };
+  const budget: MetadataBudget = {
+    left: options.maxMetadataLength ?? MAX_METADATA_LENGTH,
+  };
   // APNG: the frame the next IDAT or fdAT chunks belong to
   let frame: ApngFrame | undefined;
 
