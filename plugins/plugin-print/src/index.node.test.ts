@@ -875,13 +875,68 @@ describe("Write text over image", function () {
   test("a word split after a full line doesn't leave a trailing space on it", async () => {
     const font = await loadFont(fonts.SANS_16_BLACK);
     const maxWidth = measureText(font, "x".repeat(12)) + 1;
-    const { lines } = splitLines(
+    const { lines, longestLine } = splitLines(
       font,
       `${"x".repeat(12)} ${"y".repeat(30)}`,
       maxWidth,
     );
 
     expect(lines[0]).toEqual(["x".repeat(12)]);
+    // A trailing space would make the line wider and shift centered text
+    expect(longestLine).toBe(measureText(font, "x".repeat(12)));
+  });
+
+  test("a word split after a line of exactly maxWidth doesn't leave a trailing space on it", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const maxWidth = measureText(font, "x".repeat(12));
+    const { lines, longestLine } = splitLines(
+      font,
+      `${"x".repeat(12)} ${"y".repeat(30)}`,
+      maxWidth,
+    );
+
+    expect(lines[0]).toEqual(["x".repeat(12)]);
+    expect(longestLine).toBe(maxWidth);
+  });
+
+  test("characters wider than maxWidth don't leave an empty line before them", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const lineHeight = measureTextHeight(font, "a", Infinity);
+
+    expect(splitLines(font, "ab cd", 3).lines).toEqual([
+      ["a"],
+      ["b"],
+      ["c"],
+      ["d"],
+    ]);
+    expect(measureTextHeight(font, "ab cd", 3)).toBe(lineHeight * 4);
+  });
+
+  test("spaces where a line wraps aren't left at the start of the next line", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const maxWidth = measureText(font, "x".repeat(12)) + 1;
+    const lineHeight = measureTextHeight(font, "x", Infinity);
+
+    expect(splitLines(font, `${"x".repeat(12)}  ab`, maxWidth).lines).toEqual([
+      ["x".repeat(12)],
+      ["ab"],
+    ]);
+    expect(splitLines(font, `${"x".repeat(12)}   ab`, maxWidth).lines).toEqual([
+      ["x".repeat(12)],
+      ["ab"],
+    ]);
+    expect(measureTextHeight(font, `${"x".repeat(12)}   ab`, maxWidth)).toBe(
+      lineHeight * 2,
+    );
+
+    const { lines } = splitLines(
+      font,
+      `${"x".repeat(12)}  ${"y".repeat(30)}`,
+      maxWidth,
+    );
+
+    expect(lines[0]).toEqual(["x".repeat(12)]);
+    expect(lines[1]).toEqual(["y".repeat(12)]);
   });
 
   test("words that only overflow with their trailing space are kept", async () => {
