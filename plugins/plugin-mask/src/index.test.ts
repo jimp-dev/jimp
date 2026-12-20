@@ -181,6 +181,26 @@ describe("Mask semantics", () => {
     expect(alphas(image.mask(mask))).toEqual([128, 0, 64, 0]);
   });
 
+  test("a shifted self-mask reads the original alpha of each pixel", () => {
+    const image = solid(3, 1, [255, 255, 255, 255]);
+    image.bitmap.data[3] = 0;
+
+    image.mask({ src: image, x: 1 });
+
+    expect(alphas(image)).toEqual([0, 0, 255]);
+  });
+
+  test("the mask and image can be overlapping views of one buffer", () => {
+    const { data } = solid(4, 1, [255, 255, 255, 255]).bitmap;
+    data[3] = 128;
+    const mask = new jimp({ width: 3, height: 1, data: data.subarray(0, 12) });
+    const image = new jimp({ width: 3, height: 1, data: data.subarray(4) });
+
+    image.mask(mask);
+
+    expect(alphas(image)).toEqual([128, 255, 255]);
+  });
+
   test("only alpha changes", () => {
     const image = solid(2, 2, [200, 30, 60, 255]);
 
