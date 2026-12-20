@@ -120,6 +120,22 @@ describe("ICO", () => {
     );
   });
 
+  test("a raised maxResolutionInMP isn't capped by the PNG default", async () => {
+    // A 101 megapixel PNG passes a 200 megapixel ICO limit, so the PNG
+    // decoder must get that limit too, not its own default of 100. Decoding
+    // then fails on the patched IHDR's wrong CRC instead.
+    const image = Buffer.from(createPng(3, 2, 0xff0000ff));
+
+    image.writeUInt32BE(10_100, 16);
+    image.writeUInt32BE(10_000, 20);
+
+    await expect(
+      jimp.fromBuffer(createIco([image]), {
+        "image/x-icon": { maxResolutionInMP: 200 },
+      }),
+    ).rejects.not.toThrow(/maximum resolution/);
+  });
+
   describe("decode", () => {
     test("decodes a PNG image", async () => {
       const image = await jimp.read(createIco([createPng(3, 2, 0x11223380)]));
