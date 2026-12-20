@@ -533,12 +533,12 @@ describe("BMP", () => {
   });
 
   test.each([
-    // ARGB 4444. bmp-ts scales 4 bit channels by 16, so 0xf is 0xf0.
+    // ARGB 4444. 4 bit channels scale by 17, so 0xf is 0xff and 0x8 is 0x88.
     [
       16,
       [0x0f00, 0x00f0, 0x000f, 0xf000],
       [0x00, 0x8f, 0x0f, 0xf0],
-      [0xf0000080, 0x0000f0f0],
+      [0xff000088, 0x0000ffff],
     ],
     // ARGB 8888
     [
@@ -565,6 +565,69 @@ describe("BMP", () => {
       expect(image.getPixelColor(1, 0)).toBe(expected[1]);
     },
   );
+
+  test("decodes the endpoints of a 16 bit 5551 BMP as 0 and 255", async () => {
+    // https://github.com/jimp-dev/jimp/issues/1592: the 1 bit alpha decoded
+    // as 128 and the 5 bit red as 248. Bottom-up 2x2, so the first row in
+    // the data is the bottom row.
+    const image = await jimp.read(
+      createBmp({
+        width: 2,
+        height: 2,
+        bitDepth: 16,
+        compression: 6,
+        masks: [0x7c00, 0x03e0, 0x001f, 0x8000],
+        // 0xffff opaque white, 0x0000 transparent black,
+        // 0xfc00 opaque red, 0x7fff transparent white
+        pixels: [0xff, 0xff, 0x00, 0x00, 0x00, 0xfc, 0xff, 0x7f],
+      }),
+    );
+
+    expect([...image.bitmap.data.subarray(0, 4)]).toEqual([255, 0, 0, 255]);
+    expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+    expect(image.getPixelColor(1, 0)).toBe(0xffffff00);
+    expect(image.getPixelColor(0, 1)).toBe(0xffffffff);
+    expect(image.getPixelColor(1, 1)).toBe(0x00000000);
+
+    const alpha = image.bitmap.data.filter((_, i) => i % 4 === 3);
+    expect(alpha.every((a) => a === 0 || a === 255)).toBe(true);
+  });
+
+  test("decodes the endpoints of a 16 bit 565 BMP as 0 and 255", async () => {
+    const image = await jimp.read(
+      createBmp({
+        width: 3,
+        height: 1,
+        bitDepth: 16,
+        compression: 3,
+        masks: [0xf800, 0x07e0, 0x001f],
+        // 0xf800 red, 0x07e0 green, 0xffff white, then 2 bytes of padding
+        pixels: [0x00, 0xf8, 0xe0, 0x07, 0xff, 0xff, 0, 0],
+      }),
+    );
+
+    // There's no alpha mask, so every pixel is opaque
+    expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+    expect(image.getPixelColor(1, 0)).toBe(0x00ff00ff);
+    expect(image.getPixelColor(2, 0)).toBe(0xffffffff);
+  });
+
+  test("decodes the endpoints of a 16 bit 4444 BMP as 0 and 255", async () => {
+    const image = await jimp.read(
+      createBmp({
+        width: 2,
+        height: 1,
+        bitDepth: 16,
+        compression: 6,
+        masks: [0x0f00, 0x00f0, 0x000f, 0xf000],
+        // 0xffff opaque white, 0x0f00 transparent red
+        pixels: [0xff, 0xff, 0x00, 0x0f],
+      }),
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0xffffffff);
+    expect(image.getPixelColor(1, 0)).toBe(0xff000000);
+  });
 
   test.each([
     ["zero", 0],
