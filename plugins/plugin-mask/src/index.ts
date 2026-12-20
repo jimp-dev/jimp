@@ -112,17 +112,33 @@ export const methods = {
     const startY = Math.max(0, -y);
     const endX = Math.min(src.bitmap.width, w - x);
     const endY = Math.min(src.bitmap.height, h - y);
-    const { data } = src.bitmap;
+
+    if (startX >= endX || startY >= endY) {
+      return image;
+    }
+
+    // Writing alpha can change a mask pixel we haven't read yet. An unshifted
+    // self-mask is safe because each pixel is read before its own alpha changes.
+    const mask = src.bitmap.data;
+    const target = image.bitmap.data;
+    const overlaps =
+      mask.buffer === target.buffer &&
+      mask.byteOffset < target.byteOffset + target.byteLength &&
+      target.byteOffset < mask.byteOffset + mask.byteLength;
+    const data =
+      overlaps && (src !== image || x !== 0 || y !== 0)
+        ? new Uint8Array(mask)
+        : mask;
 
     for (let sy = startY; sy < endY; sy++) {
       for (let sx = startX; sx < endX; sx++) {
         const idx = src.getPixelIndex(sx, sy);
         const dstIdx = image.getPixelIndex(x + sx, y + sy);
         const grey = maskGrey(data[idx]!, data[idx + 1]!, data[idx + 2]!);
-        const alpha = image.bitmap.data[dstIdx + 3]!;
+        const alpha = target[dstIdx + 3]!;
 
         // Round like GIMP does; 255 * 255 is odd, so this never lands on .5
-        image.bitmap.data[dstIdx + 3] = Math.round(
+        target[dstIdx + 3] = Math.round(
           (alpha * grey * data[idx + 3]!) / (255 * 255),
         );
       }
