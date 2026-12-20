@@ -17,7 +17,12 @@ import type {
   RenderingIntent,
 } from "./types.js";
 import { crc32 } from "./zlib.js";
-import { MAX_METADATA_LENGTH, inflateZlib } from "./zlib-stream.js";
+import {
+  MAX_METADATA_LENGTH,
+  checkZlibHeader,
+  inflateZlib,
+  maxInflatedLength,
+} from "./zlib-stream.js";
 
 /** An APNG fcTL chunk */
 export interface FrameControl {
@@ -73,6 +78,11 @@ export interface ReadOptions {
    * Returns undefined if the data ends before then.
    */
   headersOnly?: boolean;
+  /**
+   * The most the file's compressed metadata may inflate to. Defaults to
+   * MAX_METADATA_LENGTH; tests set a smaller one.
+   */
+  maxMetadataLength?: number;
 }
 
 function readUint32(data: Uint8Array, offset: number) {
@@ -176,7 +186,56 @@ function splitKeyword(chunk: Uint8Array) {
   return { keyword: decodeLatin1(chunk.subarray(0, end)), rest: end + 1 };
 }
 
-function parseText(name: string, chunk: Uint8Array): PngText {
+/** How much a file's compressed metadata may still inflate to */
+interface MetadataBudget {
+  left: number;
+}
+
+/**
+ * Inflates a compressed metadata chunk and counts it against what the file's
+ * metadata may inflate to in total. The per-chunk limit alone doesn't bound a
+ * file: it can carry any number of chunks, each inflating to the limit. A
+ * chunk that doesn't fit in what's left is dropped, like other broken
+ * metadata, and so is the rest of the file's.
+ */
+function inflateMetadata(data: Uint8Array, budget: MetadataBudget) {
+  if (budget.left <= 0) {
+    throw new Error("A file's compressed metadata inflates past the limit");
+  }
+
+  // A broken header costs nothing to find, so it leaves the budget alone
+  checkZlibHeader(data);
+
+  let inflated: Uint8Array;
+
+  try {
+    // One byte over what's left, so a chunk that fills the budget exactly can
+    // be told apart from one that goes past it
+    inflated = inflateZlib(data, budget.left + 1);
+  } catch (error) {
+    // A stream can inflate to the limit and then turn out to be broken. Count
+    // what it may have inflated to, or a file could carry any number of them
+    budget.left -= Math.min(budget.left, maxInflatedLength(data.length));
+
+    throw error;
+  }
+
+  if (inflated.length > budget.left) {
+    budget.left = 0;
+
+    throw new Error("A file's compressed metadata inflates past the limit");
+  }
+
+  budget.left -= inflated.length;
+
+  return inflated;
+}
+
+function parseText(
+  name: string,
+  chunk: Uint8Array,
+  budget: MetadataBudget,
+): PngText {
   const { keyword, rest } = splitKeyword(chunk);
 
   if (name === "tEXt") {
@@ -188,7 +247,7 @@ function parseText(name: string, chunk: Uint8Array): PngText {
       throw new Error("Unknown compression method");
     }
 
-    const text = inflateZlib(chunk.subarray(rest + 1), MAX_METADATA_LENGTH);
+    const text = inflateMetadata(chunk.subarray(rest + 1), budget);
 
     return { keyword, text: decodeLatin1(text), compressed: true };
   }
@@ -212,9 +271,7 @@ function parseText(name: string, chunk: Uint8Array): PngText {
 
   return {
     keyword,
-    text: decodeUtf8(
-      compressed ? inflateZlib(body, MAX_METADATA_LENGTH) : body,
-    ),
+    text: decodeUtf8(compressed ? inflateMetadata(body, budget) : body),
     compressed,
     language: decodeLatin1(chunk.subarray(rest + 2, languageEnd)),
     translatedKeyword: decodeUtf8(
@@ -223,7 +280,10 @@ function parseText(name: string, chunk: Uint8Array): PngText {
   };
 }
 
-function parseIccProfile(chunk: Uint8Array): IccProfile {
+function parseIccProfile(
+  chunk: Uint8Array,
+  budget: MetadataBudget,
+): IccProfile {
   const { keyword, rest } = splitKeyword(chunk);
 
   if (chunk[rest] !== 0) {
@@ -232,7 +292,7 @@ function parseIccProfile(chunk: Uint8Array): IccProfile {
 
   return {
     name: keyword,
-    data: inflateZlib(chunk.subarray(rest + 1), MAX_METADATA_LENGTH),
+    data: inflateMetadata(chunk.subarray(rest + 1), budget),
   };
 }
 
@@ -276,6 +336,7 @@ function parseAncillary(
   chunk: Uint8Array,
   file: PngFile,
   seenIdat: boolean,
+  budget: MetadataBudget,
 ) {
   const { colorType } = file.header;
 
@@ -321,7 +382,7 @@ function parseAncillary(
       return;
     case "iCCP":
       if (!file.iccProfile) {
-        file.iccProfile = parseIccProfile(chunk);
+        file.iccProfile = parseIccProfile(chunk, budget);
       }
 
       return;
@@ -338,7 +399,7 @@ function parseAncillary(
     case "tEXt":
     case "zTXt":
     case "iTXt":
-      file.text.push(parseText(name, chunk));
+      file.text.push(parseText(name, chunk, budget));
       return;
     case "eXIf":
       if (!file.exif) {
@@ -373,6 +434,9 @@ export function readPng(
   let file: PngFile | undefined;
   let seenIdat = false;
   let offset = PNG_SIGNATURE.length;
+  const budget: MetadataBudget = {
+    left: options.maxMetadataLength ?? MAX_METADATA_LENGTH,
+  };
   // APNG: the frame the next IDAT or fdAT chunks belong to
   let frame: ApngFrame | undefined;
 
@@ -564,7 +628,7 @@ export function readPng(
     }
 
     try {
-      parseAncillary(name, chunk, file, seenIdat);
+      parseAncillary(name, chunk, file, seenIdat, budget);
     } catch {
       // Broken metadata doesn't stop the image from loading
     }
