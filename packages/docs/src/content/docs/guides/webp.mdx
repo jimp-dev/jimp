@@ -96,7 +96,7 @@ const buffer = await image.getBuffer("image/webp", { lossless: 1 });
 
 The plugin accepts the options of [libwebp's `WebPConfig`](https://developers.google.com/speed/webp/docs/api#advanced_encoding_api) that change the output, in camelCase; [Formats](/jimp/concepts/formats/#encode-options) lists them all. Invalid values throw a `ZodError`, for example `quality: 150` fails with `Too big: expected number to be <=100`, and so do options the plugin doesn't know.
 It also takes `icc`: an image with an ICC profile, such as a Display P3 photo, keeps it in the WebP unless you pass `icc: false`. See [Color Spaces](/jimp/guides/color-spaces/).
-WebP keeps transparency, and has no decode options.
+WebP keeps transparency. Its decode option is `maxResolutionInMP` (default `100`); see [Reading Large Images](/jimp/guides/reading-large-images/).
 
 ## The other WASM plugins
 
@@ -120,6 +120,7 @@ await image.write("photo.avif", { speed: 6 });
 
 The encode options are `quality` (`0` to `100`, where `100` is lossless; it takes precedence over `cqLevel`), `cqLevel`, `cqAlphaLevel`, `speed` (default `6`), `subsample`, `tune`, `sharpness`, `denoiseLevel`, `chromaDeltaQ`, `tileColsLog2` and `tileRowsLog2`, from [libavif](https://github.com/AOMediaCodec/libavif).
 AVIF output has no ICC profile, so images in another color space are converted to sRGB first.
+The decode option is `maxResolutionInMP` (default `100`).
 In the browser, the AVIF encoder runs in a worker; see the [Vite](#vite) notes.
 
 ### JPEG and PNG
@@ -144,6 +145,8 @@ await image.write("icon.png", { optimize: { level: 3 } });
 
 - `@jimp/wasm-jpeg` takes MozJPEG's options, such as `quality` (default `75`), `progressive` (default `true`) and `optimizeCoding` (default `true`). It also supports [`exif: true`](/jimp/guides/exif/#writing-exif-data) and `icc`, as the built-in JPEG format does.
 - `@jimp/wasm-png` takes an `optimize` object to run the output through oxipng: `level` (`0` to `6`, default `2`), `interlace` (default `false`) and `optimiseAlpha` (default `false`). Each field is optional, so `optimize: { level: 3 }` works. Without `optimize`, the PNG isn't optimized. It also takes `icc`, as the built-in PNG format does.
+
+Both take the `maxResolutionInMP` decode option (default `100`), like the built-in formats, and check it against the file's header before decoding.
 
 Each plugin's [source](https://github.com/jimp-dev/jimp/tree/main/plugins) lists every option with its range and default.
 

@@ -58,6 +58,21 @@ describe("readWebpSize", () => {
     );
   });
 
+  test("decode decodes files it can't read the size of with the default limit", async () => {
+    const data = await format.encode(bitmap(0xff), { lossless: 1 });
+    // libwebp also takes a bare VP8L bitstream, without the RIFF header
+    const bare = data.subarray(20);
+
+    expect(readWebpSize(bare)).toBeUndefined();
+
+    for (const options of [undefined, { maxResolutionInMP: Infinity }]) {
+      const decoded = await format.decode(bare, options);
+
+      expect(decoded.width).toBe(width);
+      expect(decoded.height).toBe(height);
+    }
+  });
+
   test("returns undefined for other data", () => {
     expect(readWebpSize(new Uint8Array(40))).toBeUndefined();
   });

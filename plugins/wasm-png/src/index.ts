@@ -46,8 +46,9 @@ export interface PngWasm {
 export interface DecodePngOptions {
   /**
    * Largest image, in megapixels, that will be decoded. Larger images are
-   * rejected before any pixel memory is allocated.
-   * @default Infinity
+   * rejected before any pixel memory is allocated. Pass `Infinity` for no
+   * limit.
+   * @default 100
    */
   maxResolutionInMP?: number;
 }
@@ -116,23 +117,24 @@ export default function png({ wasm }: PngFormatOptions = {}) {
 
       return Buffer.from(arrayBuffer);
     },
-    decode: async (data, { maxResolutionInMP }: DecodePngOptions = {}) => {
+    decode: async (
+      data,
+      { maxResolutionInMP = 100 }: DecodePngOptions = {},
+    ) => {
       // The width and height are the first fields of the IHDR chunk, which
       // follows the 8-byte signature and the chunk's length and type
-      if (maxResolutionInMP !== undefined) {
-        if (data.length < 24) {
-          throw new Error("Invalid PNG: the file is too short for its header");
-        }
+      if (data.length < 24) {
+        throw new Error("Invalid PNG: the file is too short for its header");
+      }
 
-        const view = new DataView(data.buffer, data.byteOffset, 24);
-        const width = view.getUint32(16);
-        const height = view.getUint32(20);
+      const view = new DataView(data.buffer, data.byteOffset, 24);
+      const width = view.getUint32(16);
+      const height = view.getUint32(20);
 
-        if (width * height > maxResolutionInMP * 1_000_000) {
-          throw new Error(
-            `PNG dimensions ${width}x${height} exceed the maximum resolution of ${maxResolutionInMP} megapixels`,
-          );
-        }
+      if (width * height > maxResolutionInMP * 1_000_000) {
+        throw new Error(
+          `PNG dimensions ${width}x${height} exceed the maximum resolution of ${maxResolutionInMP} megapixels set by maxResolutionInMP`,
+        );
       }
 
       await initPngOnce(wasm?.png);
