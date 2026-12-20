@@ -276,6 +276,83 @@ describe("Write text over image", function () {
     }
   });
 
+  // If processBitmapFont goes back to walking every index up to the largest
+  // page id, this test hangs the run rather than failing: the walk is
+  // synchronous, so vitest's timeout can't interrupt it
+  test("Jimp loads a font whose page id is a large number", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "jimp-font-"));
+    const fontFile = path.join(dir, "font.xml");
+    const page = new Jimp({ width: 4, height: 4, color: 0x0000ffff });
+    // A page id is the index of the font's pages, so the font picks it: the
+    // largest one an array can hold has over four billion indexes before it
+    const id = 4294967294;
+
+    try {
+      await fs.writeFile(
+        path.join(dir, "font_0.png"),
+        await page.getBuffer("image/png"),
+      );
+      await fs.writeFile(
+        fontFile,
+        [
+          '<font><info face="test" />',
+          '<common lineHeight="4" base="4" scaleW="4" scaleH="4" pages="1" />',
+          `<page id="${id}" file="font_0.png" />`,
+          `<char id="65" x="0" y="0" width="4" height="4" xoffset="0" yoffset="0" xadvance="4" page="${id}" />`,
+          "</font>",
+        ].join(""),
+      );
+
+      const font = await loadFont(fontFile);
+
+      expect(font.pages[id]?.bitmap.width).toBe(4);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("Jimp prints with a font whose page ids have a gap and are out of order", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "jimp-font-"));
+    const fontFile = path.join(dir, "font.xml");
+    const red = new Jimp({ width: 4, height: 4, color: 0xff0000ff });
+    const blue = new Jimp({ width: 4, height: 4, color: 0x0000ffff });
+
+    try {
+      await fs.writeFile(
+        path.join(dir, "red.png"),
+        await red.getBuffer("image/png"),
+      );
+      await fs.writeFile(
+        path.join(dir, "blue.png"),
+        await blue.getBuffer("image/png"),
+      );
+      // No page 1, and page 2 comes before page 0
+      await fs.writeFile(
+        fontFile,
+        [
+          '<font><info face="test" />',
+          '<common lineHeight="4" base="4" scaleW="4" scaleH="4" pages="2" />',
+          '<page id="2" file="blue.png" />',
+          '<page id="0" file="red.png" />',
+          '<char id="65" x="0" y="0" width="4" height="4" xoffset="0" yoffset="0" xadvance="4" page="2" />',
+          '<char id="66" x="0" y="0" width="4" height="4" xoffset="0" yoffset="0" xadvance="4" page="0" />',
+          "</font>",
+        ].join(""),
+      );
+
+      const font = await loadFont(fontFile);
+      const image = new Jimp({ width: 8, height: 4, color: 0xffffffff });
+
+      image.print({ font, x: 0, y: 0, text: "AB" });
+
+      expect(font.pages[1]).toBeUndefined();
+      expect(image.getPixelColor(0, 0)).toBe(0x0000ffff);
+      expect(image.getPixelColor(4, 0)).toBe(0xff0000ff);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("loadFont throws a clear error when not given a path", async () => {
     // e.g. v0's Jimp.FONT_SANS_32_BLACK, which is undefined in v1
     await expect(loadFont(undefined as unknown as string)).rejects.toThrow(
