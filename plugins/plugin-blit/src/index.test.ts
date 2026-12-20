@@ -8,6 +8,104 @@ import * as blit from "./index.js";
 
 const Jimp = createJimp({ formats: [jpeg, png], plugins: [blit.methods] });
 
+describe("Overlapping blits", () => {
+  // Blits a copy of the source, which can't overlap the image
+  function blitCopy(
+    image: InstanceType<typeof Jimp>,
+    options: Omit<Extract<blit.BlitOptions, { src: unknown }>, "src"> & {
+      src: InstanceType<typeof Jimp>;
+    },
+  ) {
+    const src = new Jimp({
+      width: options.src.bitmap.width,
+      height: options.src.bitmap.height,
+      data: Buffer.from(options.src.bitmap.data),
+    });
+    const expected = new Jimp({
+      width: image.bitmap.width,
+      height: image.bitmap.height,
+      data: Buffer.from(image.bitmap.data),
+    });
+
+    return expected.blit({ ...options, src }).bitmap.data;
+  }
+
+  const opaque = () => Jimp.fromBitmap(makeTestImage("▴▸▾◆", "▪▰■▩", "▦▥□1"));
+
+  test("blitting an image onto itself reads the original pixels", () => {
+    const image = opaque();
+    const expected = blitCopy(image, { src: image, x: 1, y: 0 });
+
+    image.blit({ src: image, x: 1, y: 0 });
+
+    expect(image.bitmap.data).toEqual(expected);
+    expect(image.bitmap.data).toEqual(
+      makeTestImage("▴▴▸▾", "▪▪▰■", "▦▦▥□").data,
+    );
+  });
+
+  test("shifted down", () => {
+    const image = opaque();
+    const expected = blitCopy(image, { src: image, x: 0, y: 1 });
+
+    image.blit({ src: image, x: 0, y: 1 });
+
+    expect(image.bitmap.data).toEqual(expected);
+    expect(image.bitmap.data).toEqual(
+      makeTestImage("▴▸▾◆", "▴▸▾◆", "▪▰■▩").data,
+    );
+  });
+
+  test("shifted left and down", () => {
+    const image = opaque();
+    const expected = blitCopy(image, { src: image, x: -1, y: 1 });
+
+    image.blit({ src: image, x: -1, y: 1 });
+
+    expect(image.bitmap.data).toEqual(expected);
+    expect(image.bitmap.data).toEqual(
+      makeTestImage("▴▸▾◆", "▸▾◆▩", "▰■▩1").data,
+    );
+  });
+
+  test("with a cropped source region", () => {
+    const image = opaque();
+    const options = { x: 1, y: 1, srcX: 0, srcY: 0, srcW: 3, srcH: 2 };
+    const expected = blitCopy(image, { src: image, ...options });
+
+    image.blit({ src: image, ...options });
+
+    expect(image.bitmap.data).toEqual(expected);
+    expect(image.bitmap.data).toEqual(
+      makeTestImage("▴▸▾◆", "▪▴▸▾", "▦▪▰■").data,
+    );
+  });
+
+  test("the source and image can be overlapping views of one buffer", () => {
+    const { data } = makeTestImage("▴▸▾◆▪▰");
+    const src = new Jimp({ width: 4, height: 1, data: data.subarray(0, 16) });
+    const image = new Jimp({ width: 4, height: 1, data: data.subarray(8) });
+    const expected = blitCopy(image, { src });
+
+    image.blit(src);
+
+    expect(image.bitmap.data).toEqual(expected);
+    expect(image.bitmap.data).toEqual(makeTestImage("▴▸▾◆").data);
+  });
+
+  test("blends with the original pixels where the source is translucent", () => {
+    const image = Jimp.fromBitmap(makeTestImage("▴▹▿◇"));
+    const expected = blitCopy(image, { src: image, x: 1, y: 0 });
+
+    image.blit({ src: image, x: 1, y: 0 });
+
+    expect(image.bitmap.data).toEqual(expected);
+    // Half-alpha green over half-alpha blue, not over the opaque red just
+    // drawn there
+    expect(image.getPixelColor(2, 0).toString(16)).toBe("aa55bf");
+  });
+});
+
 describe("Blit over image", function () {
   const targetImg = Jimp.fromBitmap(
     makeTestImage(

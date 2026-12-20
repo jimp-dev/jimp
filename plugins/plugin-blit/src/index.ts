@@ -1,5 +1,5 @@
 import { JimpClass, JimpClassSchema } from "@jimp/types";
-import { limit255, pixelsInColorSpaceOf, scan } from "@jimp/utils";
+import { clampRegion, limit255, pixelsInColorSpaceOf, scan } from "@jimp/utils";
 import { z } from "zod";
 
 const BlitOptionsSchemaComplex = z.object({
@@ -81,7 +81,31 @@ export const methods = {
     const maxHeight = image.bitmap.height;
     // Draw the source's colours, not its values, if it's in another colour
     // space
-    const srcData = pixelsInColorSpaceOf(src, image);
+    const pixels = pixelsInColorSpaceOf(src, image);
+
+    // A blit can overwrite pixels that the scan has yet to read.
+    const dst = image.bitmap.data;
+    const overlaps =
+      pixels.buffer === dst.buffer &&
+      pixels.byteOffset < dst.byteOffset + dst.byteLength &&
+      dst.byteOffset < pixels.byteOffset + pixels.byteLength;
+    // Blitting a view onto itself at the same position needs no copy: each
+    // pixel is read just before it's written.
+    const inPlace =
+      pixels.byteOffset === dst.byteOffset &&
+      src.bitmap.width === maxWidth &&
+      x === srcX &&
+      y === srcY;
+    const region = clampRegion(src, srcX, srcY, srcW, srcH);
+    const copy = overlaps && !inPlace && region.w > 0 && region.h > 0;
+    // Only copy the rows the scan reads
+    const rowBytes = src.bitmap.width * 4;
+    const readOffset = copy ? region.y * rowBytes : 0;
+    const srcData = copy
+      ? new Uint8Array(
+          pixels.subarray(readOffset, (region.y + region.h) * rowBytes),
+        )
+      : pixels;
 
     scan(src, srcX, srcY, srcW, srcH, function (sx, sy, idx) {
       const xOffset = x + sx - srcX;
@@ -95,10 +119,10 @@ export const methods = {
       ) {
         const dstIdx = image.getPixelIndex(xOffset, yOffset);
         const srcColor = {
-          r: srcData[idx] || 0,
-          g: srcData[idx + 1] || 0,
-          b: srcData[idx + 2] || 0,
-          a: srcData[idx + 3] || 0,
+          r: srcData[idx - readOffset] || 0,
+          g: srcData[idx - readOffset + 1] || 0,
+          b: srcData[idx - readOffset + 2] || 0,
+          a: srcData[idx - readOffset + 3] || 0,
         };
 
         // A fully transparent source pixel leaves the destination untouched.
