@@ -57,6 +57,36 @@ export function composite<I extends JimpClass>(
   x = Math.round(x);
   y = Math.round(y);
 
+  // Draw the source's colours, not its values, if it's in another colour space
+  const pixels = pixelsInColorSpaceOf(src, baseImage);
+  const { width, height } = src.bitmap;
+
+  // The source can be the base image itself, or share its buffer. Then fading
+  // the base with opacityDest, or drawing over pixels the scan has yet to
+  // read, would change the source, so read from a copy.
+  const dst = baseImage.bitmap.data;
+  const overlaps =
+    pixels.buffer === dst.buffer &&
+    pixels.byteOffset < dst.byteOffset + dst.byteLength &&
+    dst.byteOffset < pixels.byteOffset + pixels.byteLength;
+  // Drawing a view onto itself at the same position needs no copy: each pixel
+  // is read just before it's written
+  const inPlace =
+    pixels.byteOffset === dst.byteOffset &&
+    width === baseImage.bitmap.width &&
+    x === 0 &&
+    y === 0 &&
+    opacityDest === 1;
+  // Only copy the rows that land on the base image
+  const firstRow = Math.max(0, -y);
+  const endRow = Math.min(height, baseImage.bitmap.height - y);
+  const copy = overlaps && !inPlace && firstRow < endRow;
+  const rowBytes = width * 4;
+  const readOffset = copy ? firstRow * rowBytes : 0;
+  const srcData = copy
+    ? new Uint8Array(pixels.subarray(readOffset, endRow * rowBytes))
+    : pixels;
+
   if (opacityDest !== 1.0) {
     baseImage.scan((_, __, idx) => {
       const v = baseImage.bitmap.data[idx + 3]! * opacityDest;
@@ -64,12 +94,8 @@ export function composite<I extends JimpClass>(
     });
   }
 
-  // Draw the source's colours, not its values, if it's in another colour space
-  const srcData = pixelsInColorSpaceOf(src, baseImage);
-
-  const { width, height } = src.bitmap;
-
-  scan(src, 0, 0, width, height, (sx, sy, idx) => {
+  scan(src, 0, 0, width, height, (sx, sy, srcIdx) => {
+    const idx = srcIdx - readOffset;
     const dstIdx = baseImage.getPixelIndex(x + sx, y + sy, Edge.CROP);
 
     if (dstIdx === -1) {

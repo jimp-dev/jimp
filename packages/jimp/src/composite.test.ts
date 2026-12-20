@@ -171,4 +171,99 @@ describe("composite", () => {
     // 255 * 0.5 = 127.5
     expect(base.getPixelColor(0, 0)).toBe(0xff000080);
   });
+
+  describe("an image composited onto itself", () => {
+    const row = (...colors: number[]) => {
+      const image = new Jimp({ width: colors.length, height: 1 });
+      colors.forEach((color, x) => image.setPixelColor(color, x, 0));
+      return image;
+    };
+    const colors = (image: InstanceType<typeof Jimp>) => {
+      const out: number[] = [];
+      image.scan((x, y) => out.push(image.getPixelColor(x, y)));
+      return out;
+    };
+
+    test("reads the original pixels when shifted right", () => {
+      const image = row(0xff0000ff, 0x00ff00ff, 0x0000ffff);
+
+      image.composite(image, 1, 0);
+
+      expect(colors(image)).toEqual([0xff0000ff, 0xff0000ff, 0x00ff00ff]);
+    });
+
+    test("reads the original pixels when shifted down", () => {
+      const image = row(0xff0000ff, 0x00ff00ff, 0x0000ffff).rotate(90);
+      const [first, second] = colors(image);
+
+      image.composite(image, 0, 1);
+
+      expect(colors(image)).toEqual([first, first, second]);
+    });
+
+    test("opacityDest doesn't fade the source", () => {
+      const image = pixel(0xff0000ff);
+
+      image.composite(image, 0, 0, { opacityDest: 0.5 });
+
+      // An opaque red source over half-transparent red is opaque red
+      expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+    });
+
+    test("matches compositing a copy", () => {
+      // Every pixel differs, with some partly transparent
+      const make = () => {
+        const image = new Jimp({ width: 4, height: 3 });
+        image.scan((x, y, idx) => {
+          image.bitmap.data[idx] = x * 60;
+          image.bitmap.data[idx + 1] = y * 100;
+          image.bitmap.data[idx + 2] = (x + y) * 30;
+          image.bitmap.data[idx + 3] = 255 - ((x * 3 + y) % 4) * 60;
+        });
+        return image;
+      };
+
+      for (const [x, y] of [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [-1, 1],
+        [2, -1],
+        [-1, -1],
+        [0, 0],
+        [5, 0],
+      ] as const) {
+        for (const options of [
+          {},
+          { opacityDest: 0.5 },
+          { mode: BlendMode.MULTIPLY, opacitySource: 0.7 },
+        ]) {
+          const image = make();
+          const expected = make();
+          image.composite(image, x, y, options);
+          expected.composite(make(), x, y, options);
+
+          expect(
+            colors(image),
+            `at ${x},${y} with ${JSON.stringify(options)}`,
+          ).toEqual(colors(expected));
+        }
+      }
+    });
+
+    test("the source and base can be overlapping views of one buffer", () => {
+      const { data } = row(
+        0xff0000ff,
+        0x00ff00ff,
+        0x0000ffff,
+        0xffffffff,
+      ).bitmap;
+      const src = new Jimp({ width: 3, height: 1, data: data.subarray(0, 12) });
+      const base = new Jimp({ width: 3, height: 1, data: data.subarray(4) });
+
+      base.composite(src, 0, 0);
+
+      expect(colors(base)).toEqual([0xff0000ff, 0x00ff00ff, 0x0000ffff]);
+    });
+  });
 });
