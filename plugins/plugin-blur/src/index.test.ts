@@ -159,3 +159,86 @@ describe("gaussian", () => {
     }
   });
 });
+
+// Bytes from the implementation before blur switched to typed arrays. The
+// sums and edge tables are sized from the image, so these guard images that
+// are one pixel wide or tall and radii larger than the image.
+describe("blur on thin images", () => {
+  function makeStrip(width: number, height: number) {
+    const image = new Jimp({ width, height, color: 0x00000000 });
+    const { data } = image.bitmap;
+
+    for (let i = 0; i < width * height; i++) {
+      data.set(
+        [
+          (i * 67) % 256,
+          (i * 151 + 40) % 256,
+          (i * 29 + 200) % 256,
+          i % 3 === 0 ? 0xff : (i * 97) % 256,
+        ],
+        i << 2,
+      );
+    }
+
+    return image;
+  }
+
+  test.each([
+    [
+      1,
+      9,
+      2,
+      [
+        51, 84, 145, 206, 66, 97, 125, 200, 87, 113, 103, 200, 109, 129, 87,
+        199, 117, 128, 82, 189, 126, 125, 85, 178, 132, 124, 94, 160, 138, 123,
+        110, 135, 142, 119, 122, 111,
+      ],
+    ],
+    [
+      9,
+      1,
+      2,
+      [
+        51, 84, 145, 206, 66, 97, 125, 200, 87, 113, 103, 200, 109, 129, 87,
+        199, 117, 128, 82, 189, 126, 125, 85, 178, 132, 124, 94, 160, 138, 123,
+        110, 135, 142, 119, 122, 111,
+      ],
+    ],
+    [
+      1,
+      9,
+      20,
+      [
+        30, 63, 174, 145, 30, 64, 174, 144, 30, 64, 173, 143, 31, 65, 172, 142,
+        31, 63, 174, 141, 31, 64, 174, 139, 31, 65, 174, 138, 32, 65, 173, 137,
+        32, 66, 173, 136,
+      ],
+    ],
+    [
+      9,
+      1,
+      20,
+      [
+        30, 63, 174, 145, 30, 64, 174, 144, 30, 64, 173, 143, 31, 65, 172, 142,
+        31, 63, 174, 141, 31, 64, 174, 139, 31, 65, 174, 138, 32, 65, 173, 137,
+        32, 66, 173, 136,
+      ],
+    ],
+    [
+      3,
+      2,
+      10,
+      [
+        100, 101, 86, 228, 100, 101, 86, 228, 100, 100, 85, 227, 100, 102, 86,
+        228, 100, 101, 86, 228, 100, 101, 85, 227,
+      ],
+    ],
+  ] as const)(
+    "matches the previous output for %dx%d with a radius of %d",
+    (width, height, r, expected) => {
+      expect([...makeStrip(width, height).blur(r).bitmap.data]).toEqual(
+        expected,
+      );
+    },
+  );
+});

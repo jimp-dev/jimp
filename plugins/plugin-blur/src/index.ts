@@ -247,9 +247,9 @@ export const methods = {
     let yi: number;
     let yw: number;
 
-    const wm = image.bitmap.width - 1;
-    const hm = image.bitmap.height - 1;
-    // const wh = image.bitmap.width * image.bitmap.height;
+    const { data, width, height } = image.bitmap;
+    const wm = width - 1;
+    const hm = height - 1;
     const rad1 = r + 1;
 
     const mulSum = mulTable[r]!;
@@ -257,15 +257,20 @@ export const methods = {
     // numbers, and large radii can overflow them
     const divSum = 2 ** shgTable[r]!;
 
-    const red = [];
-    const green = [];
-    const blue = [];
-    const alpha = [];
+    // Allocate the sums once as typed arrays instead of growing plain arrays
+    // one pixel at a time. Each sum is a whole number of at most
+    // 255 * (2 * r + 1).
+    const pixels = width * height;
+    const red = new Int32Array(pixels);
+    const green = new Int32Array(pixels);
+    const blue = new Int32Array(pixels);
+    const alpha = new Int32Array(pixels);
 
-    const vmin = [];
-    const vmax = [];
+    const side = Math.max(width, height);
+    const vmin = new Int32Array(side);
+    const vmax = new Int32Array(side);
 
-    premultiplyAlpha(image.bitmap.data);
+    premultiplyAlpha(data);
 
     let iterations = 2;
 
@@ -273,21 +278,21 @@ export const methods = {
       yi = 0;
       yw = 0;
 
-      for (y = 0; y < image.bitmap.height; y++) {
-        rsum = image.bitmap.data[yw]! * rad1;
-        gsum = image.bitmap.data[yw + 1]! * rad1;
-        bsum = image.bitmap.data[yw + 2]! * rad1;
-        asum = image.bitmap.data[yw + 3]! * rad1;
+      for (y = 0; y < height; y++) {
+        rsum = data[yw]! * rad1;
+        gsum = data[yw + 1]! * rad1;
+        bsum = data[yw + 2]! * rad1;
+        asum = data[yw + 3]! * rad1;
 
         for (i = 1; i <= r; i++) {
           p = yw + ((i > wm ? wm : i) << 2);
-          rsum += image.bitmap.data[p++]!;
-          gsum += image.bitmap.data[p++]!;
-          bsum += image.bitmap.data[p++]!;
-          asum += image.bitmap.data[p]!;
+          rsum += data[p++]!;
+          gsum += data[p++]!;
+          bsum += data[p++]!;
+          asum += data[p]!;
         }
 
-        for (x = 0; x < image.bitmap.width; x++) {
+        for (x = 0; x < width; x++) {
           red[yi] = rsum;
           green[yi] = gsum;
           blue[yi] = bsum;
@@ -301,18 +306,18 @@ export const methods = {
           p1 = yw + vmin[x]!;
           p2 = yw + vmax[x]!;
 
-          rsum += image.bitmap.data[p1++]! - image.bitmap.data[p2++]!;
-          gsum += image.bitmap.data[p1++]! - image.bitmap.data[p2++]!;
-          bsum += image.bitmap.data[p1++]! - image.bitmap.data[p2++]!;
-          asum += image.bitmap.data[p1]! - image.bitmap.data[p2]!;
+          rsum += data[p1++]! - data[p2++]!;
+          gsum += data[p1++]! - data[p2++]!;
+          bsum += data[p1++]! - data[p2++]!;
+          asum += data[p1]! - data[p2]!;
 
           yi++;
         }
 
-        yw += image.bitmap.width << 2;
+        yw += width << 2;
       }
 
-      for (x = 0; x < image.bitmap.width; x++) {
+      for (x = 0; x < width; x++) {
         yp = x;
         rsum = red[yp]! * rad1;
         gsum = green[yp]! * rad1;
@@ -320,7 +325,7 @@ export const methods = {
         asum = alpha[yp]! * rad1;
 
         for (i = 1; i <= r; i++) {
-          yp += i > hm ? 0 : image.bitmap.width;
+          yp += i > hm ? 0 : width;
           rsum += red[yp]!;
           gsum += green[yp]!;
           bsum += blue[yp]!;
@@ -329,23 +334,15 @@ export const methods = {
 
         yi = x << 2;
 
-        for (y = 0; y < image.bitmap.height; y++) {
-          image.bitmap.data[yi] = limit255(
-            Math.floor((rsum * mulSum) / divSum),
-          );
-          image.bitmap.data[yi + 1] = limit255(
-            Math.floor((gsum * mulSum) / divSum),
-          );
-          image.bitmap.data[yi + 2] = limit255(
-            Math.floor((bsum * mulSum) / divSum),
-          );
-          image.bitmap.data[yi + 3] = limit255(
-            Math.floor((asum * mulSum) / divSum),
-          );
+        for (y = 0; y < height; y++) {
+          data[yi] = limit255(Math.floor((rsum * mulSum) / divSum));
+          data[yi + 1] = limit255(Math.floor((gsum * mulSum) / divSum));
+          data[yi + 2] = limit255(Math.floor((bsum * mulSum) / divSum));
+          data[yi + 3] = limit255(Math.floor((asum * mulSum) / divSum));
 
           if (x === 0) {
-            vmin[y] = ((p = y + rad1) < hm ? p : hm) * image.bitmap.width;
-            vmax[y] = (p = y - r) > 0 ? p * image.bitmap.width : 0;
+            vmin[y] = ((p = y + rad1) < hm ? p : hm) * width;
+            vmax[y] = (p = y - r) > 0 ? p * width : 0;
           }
 
           p1 = x + vmin[y]!;
@@ -356,7 +353,7 @@ export const methods = {
           bsum += blue[p1]! - blue[p2]!;
           asum += alpha[p1]! - alpha[p2]!;
 
-          yi += image.bitmap.width << 2;
+          yi += width << 2;
         }
       }
     }
