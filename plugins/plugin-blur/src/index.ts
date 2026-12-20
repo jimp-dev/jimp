@@ -250,7 +250,6 @@ export const methods = {
     const { data, width, height } = image.bitmap;
     const wm = width - 1;
     const hm = height - 1;
-    // const wh = image.bitmap.width * image.bitmap.height;
     const rad1 = r + 1;
 
     const mulSum = mulTable[r]!;
@@ -336,18 +335,10 @@ export const methods = {
         yi = x << 2;
 
         for (y = 0; y < height; y++) {
-          data[yi] = limit255(
-            Math.floor((rsum * mulSum) / divSum),
-          );
-          data[yi + 1] = limit255(
-            Math.floor((gsum * mulSum) / divSum),
-          );
-          data[yi + 2] = limit255(
-            Math.floor((bsum * mulSum) / divSum),
-          );
-          data[yi + 3] = limit255(
-            Math.floor((asum * mulSum) / divSum),
-          );
+          data[yi] = limit255(Math.floor((rsum * mulSum) / divSum));
+          data[yi + 1] = limit255(Math.floor((gsum * mulSum) / divSum));
+          data[yi + 2] = limit255(Math.floor((bsum * mulSum) / divSum));
+          data[yi + 3] = limit255(Math.floor((asum * mulSum) / divSum));
 
           if (x === 0) {
             vmin[y] = ((p = y + rad1) < hm ? p : hm) * width;
