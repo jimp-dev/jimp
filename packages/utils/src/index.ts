@@ -280,12 +280,16 @@ export function colorDiff(
   const rgba1A = "a" in rgba1 ? rgba1.a : 255;
   const rgba2A = "a" in rgba2 ? rgba2.a : 255;
 
-  return (
+  const diff =
     (max(sq(rgba1.r - rgba2.r), sq(rgba1.r - rgba2.r - rgba1A + rgba2A)) +
       max(sq(rgba1.g - rgba2.g), sq(rgba1.g - rgba2.g - rgba1A + rgba2A)) +
       max(sq(rgba1.b - rgba2.b), sq(rgba1.b - rgba2.b - rgba1A + rgba2A))) /
-    maxVal
-  );
+    maxVal;
+
+  // The formula is meant for premultiplied colors, but Jimp's are straight
+  // alpha, so opposing color and alpha differences (transparent white vs
+  // opaque black) can push it up to 4.
+  return Math.min(1, diff);
 }
 
 /**
