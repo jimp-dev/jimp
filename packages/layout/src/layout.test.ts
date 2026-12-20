@@ -499,6 +499,137 @@ describe("grow and shrink", () => {
     ]);
   });
 
+  describe("min and max apply when flexing, not to the basis", () => {
+    // CSS Flexbox §9.2 step 3 measures the flex base size without the min
+    // and max; only the hypothetical main size is clamped. §9.7 then clamps
+    // targets inside its loop and freezes the items that hit a limit.
+    const sizes = async (tree: LayoutNode, along: "width" | "height") =>
+      (await childBoxes(tree, 100, 100)).map(
+        (box) => (box as Record<string, number>)[along],
+      );
+
+    test("a min doesn't take space from the others before it's needed", async () => {
+      // Flex base sizes 0 and 0, hypothetical sizes 80 and 0, so they grow.
+      // §9.7 step 3: initial free space 100 - 0 - 0 = 100. Step 4c: targets
+      // 50 and 50. Step 4d: the first is clamped to 80, a min violation of
+      // +30, so it's frozen. Again: 100 - 80 - 0 = 20 goes to the second.
+      expect(
+        await sizes(
+          block({
+            direction: "row",
+            children: [block({ minWidth: 80, grow: 1 }), block({ grow: 1 })],
+          }),
+          "width",
+        ),
+      ).toStrictEqual([80, 20]);
+
+      // Factors add up to 0.5, so step 4b uses 100 * 0.5 = 50: targets 25
+      // and 25. The first is clamped to 80 and frozen. Again: the free space
+      // is 20, and 0.25 of the initial 100 is 25, which is more, so the
+      // second gets the 20.
+      expect(
+        await sizes(
+          block({
+            direction: "row",
+            children: [
+              block({ minWidth: 80, grow: 0.25 }),
+              block({ grow: 0.25 }),
+            ],
+          }),
+          "width",
+        ),
+      ).toStrictEqual([80, 20]);
+    });
+
+    test("in a column", async () => {
+      // The same as the first row above, along the height
+      expect(
+        await sizes(
+          block({
+            children: [block({ minHeight: 80, grow: 1 }), block({ grow: 1 })],
+          }),
+          "height",
+        ),
+      ).toStrictEqual([80, 20]);
+    });
+
+    test("with a basis from the content", async () => {
+      // "abc" is 30 wide: flex base size 30, hypothetical size 80. Initial
+      // free space 100 - 30 - 0 = 70, so targets 65 and 35. The first is
+      // clamped to 80 and frozen, and the second gets 100 - 80 = 20.
+      expect(
+        await sizes(
+          block({
+            direction: "row",
+            align: "start",
+            children: [
+              { type: "text", text: "abc", font: mono, minWidth: 80, grow: 1 },
+              block({ grow: 1 }),
+            ],
+          }),
+          "width",
+        ),
+      ).toStrictEqual([80, 20]);
+    });
+
+    test("a max while shrinking", async () => {
+      // Flex base sizes 150 and 100, hypothetical sizes 40 and 100: 140 is
+      // more than 100, so they shrink. Initial free space 100 - 150 - 100 =
+      // -150, shared by shrink times the base size, 150 : 100: targets 60
+      // and 40. The first is clamped to 40, a max violation of -20, so it's
+      // frozen. Again: 100 - 40 - 100 = -60 comes off the second, which is 40
+      // wide after all. (Clamping the basis first gave 29 and 71.)
+      expect(
+        await sizes(
+          block({
+            direction: "row",
+            children: [
+              block({ width: 150, maxWidth: 40 }),
+              block({ width: 100 }),
+            ],
+          }),
+          "width",
+        ),
+      ).toStrictEqual([40, 60]);
+
+      expect(
+        await sizes(
+          block({
+            children: [
+              block({ height: 150, maxHeight: 40 }),
+              block({ height: 100 }),
+            ],
+          }),
+          "height",
+        ),
+      ).toStrictEqual([40, 60]);
+    });
+  });
+
+  test("shrink is by the size inside the padding", async () => {
+    // §9.7 step 4c: the scaled flex shrink factor is the shrink times the
+    // inner flex base size, 100 - 40 = 60 for the first and 100 for the
+    // second. 100 is missing, so the first loses 100 * 60 / 160 = 37.5 and
+    // is 62.5 wide, and the second loses 62.5 and is 37.5 wide. The edge at
+    // 62.5 is rounded to 63.
+    expect(
+      await childBoxes(
+        block({
+          direction: "row",
+          children: [
+            block({ width: 100, padding: [0, 20] }),
+            block({ width: 100 }),
+          ],
+        }),
+        100,
+        100,
+      ),
+    ).toStrictEqual([
+      { x: 0, y: 0, width: 63, height: 100 },
+      { x: 63, y: 0, width: 37, height: 100 },
+    ]);
+  });
+
   test("distribute shares out what's left when a child with a grow below 1 hits its max", () => {
     const item = { basis: 0, shrink: 1, min: 0, max: Infinity };
 
@@ -693,6 +824,45 @@ describe("minimum sizes", () => {
       { x: 0, y: 0, width: 100, height: 60 },
       { x: 0, y: 60, width: 100, height: 40 },
     ]);
+  });
+
+  test("text in a row starts from its unwrapped width when sharing space", async () => {
+    // CSS Flexbox §9.2 step 3: a flex base size from the content is the
+    // max-content size, not capped at the space there is. The texts are 300
+    // and 100 wide unwrapped, 400 in a 200 row, so 200 is missing. It's
+    // taken by shrink times the base size, 300 : 100, so the first loses
+    // 150 and the second 50: widths 150 and 50. Neither goes below its
+    // longest word (60 and 50). (Capping the first at 200 gave 133 and 67.)
+    const widths = (
+      await childBoxes(
+        block({
+          direction: "row",
+          align: "start",
+          children: [
+            text("abcde abcde abcde abcde abcdef"),
+            text("abcd abcde"),
+          ],
+        }),
+      )
+    ).map((box) => (box as { x: number; width: number }).width);
+
+    expect(widths).toStrictEqual([150, 50]);
+  });
+
+  test("text with shrink: 0 in a row keeps its unwrapped width", async () => {
+    // Its flex base size is its max-content width, 300, and it can't
+    // shrink, so it overflows the 200 row like CSS rather than wrapping
+    expect(
+      (
+        await childBoxes(
+          block({
+            direction: "row",
+            align: "start",
+            children: [text("abcde abcde abcde abcde abcdef", { shrink: 0 })],
+          }),
+        )
+      )[0],
+    ).toStrictEqual({ x: 0, y: 0, width: 300, height: 20 });
   });
 });
 
@@ -906,6 +1076,64 @@ describe("absolute positioning", () => {
         }),
       ),
     ).toStrictEqual([{ x: 15, y: 15, width: 10, height: 10 }]);
+  });
+
+  test("without insets, justify and align place a child as if it were the only one", async () => {
+    // CSS Flexbox §4.1: the static position of an absolute child is where
+    // it would be as the sole flex item. In a 200x100 column, justify
+    // center puts it (100 - 10) / 2 = 45 down and align end puts it
+    // 200 - 20 = 180 across.
+    expect(
+      await childBoxes(
+        block({
+          justify: "center",
+          align: "end",
+          children: [block({ position: "absolute", width: 20, height: 10 })],
+        }),
+      ),
+    ).toStrictEqual([{ x: 180, y: 45, width: 20, height: 10 }]);
+
+    // In a row with padding 10 the content box is 180x80 at (10, 10). With
+    // margins of 5 the child takes 30x20 of it. Justify end: x = 10 + 5 +
+    // (180 - 30) = 165. Align center: y = 10 + 5 + (80 - 20) / 2 = 45.
+    expect(
+      await childBoxes(
+        block({
+          direction: "row",
+          padding: 10,
+          justify: "end",
+          align: "center",
+          children: [
+            block({ position: "absolute", width: 20, height: 10, margin: 5 }),
+          ],
+        }),
+      ),
+    ).toStrictEqual([{ x: 165, y: 45, width: 20, height: 10 }]);
+
+    // An inset on one axis wins on that axis only, and alignSelf overrides
+    // align. space-around centers a sole item, like CSS.
+    expect(
+      await childBoxes(
+        block({
+          direction: "row",
+          justify: "space-around",
+          align: "start",
+          children: [
+            block({ position: "absolute", width: 20, height: 10, top: 5 }),
+            block({
+              position: "absolute",
+              width: 20,
+              height: 10,
+              left: 5,
+              alignSelf: "end",
+            }),
+          ],
+        }),
+      ),
+    ).toStrictEqual([
+      { x: 90, y: 5, width: 20, height: 10 },
+      { x: 5, y: 90, width: 20, height: 10 },
+    ]);
   });
 });
 

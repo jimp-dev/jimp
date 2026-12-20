@@ -187,7 +187,9 @@ const LayoutPropsSchema = z.strictObject({
   alignSelf: AlignSchema.optional(),
   /**
    * `"absolute"` takes the node out of the row or column and places it with
-   * `top`, `right`, `bottom` and `left` inside the parent's padding box
+   * `top`, `right`, `bottom` and `left` inside the parent's padding box.
+   * Without either inset on an axis, the parent's `justify` and `align`
+   * place it there as if it were the only child, like CSS.
    */
   position: z.enum(["relative", "absolute"]).optional(),
   top: LengthSchema.optional(),

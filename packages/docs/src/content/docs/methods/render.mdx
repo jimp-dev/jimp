@@ -142,6 +142,7 @@ Every node takes the [layout props](#layout-props) and the [style props](#style-
 - An `Align` is `"start"`, `"center"`, `"end"` or `"stretch"`.
 
 An absolutely positioned node with `left` and `right` and no `width` stretches between them, and the same goes for `top`, `bottom` and `height`.
+With neither `left` nor `right`, the parent's `justify` or `align` (or the node's `alignSelf`) places it across the width as if it were the parent's only child, like CSS, and the same goes for `top` and `bottom`.
 
 ### Style props
 
@@ -215,6 +216,8 @@ Like CSS flex items, nodes don't shrink smaller than their content:
 - A box doesn't get smaller than what's in it: its children side by side in a row, or the biggest of them in a column.
 
 A node with a size still shrinks as far as its content allows, so an empty box with a `width` shrinks all the way. Set `minWidth: 0` (or `minHeight: 0` in a column) to let a node shrink past its content, and `shrink: 0` to stop it shrinking at all. A box with `overflow: "hidden"` can always shrink, since its content is clipped.
+
+As in CSS, a node's min and max are applied as it grows and shrinks, not before: a node held at its `minWidth` takes only that, and its siblings share the rest. A node without a size starts from its content's full size, so text in a row starts as wide as its longest line and shrinks with its siblings, and shrinking is shared by the size inside each node's padding and border.
 
 ## JSX
 
@@ -683,7 +686,7 @@ const image = await render(
 
 - **A subset of flexbox.** There's no `flex-basis`, `order`, `z-index`, `align-content` or `rowGap`/`columnGap`: wrapped lines are packed at the start and share `gap`. Nodes are drawn in tree order, so later siblings are drawn over earlier ones, whether they're absolutely positioned or not. (CSS draws positioned nodes last.) Put a background image first.
 - **Differences from CSS.** Boxes are columns unless you set `direction: "row"`, like React Native. Borders are the same width and color on every side.
-- **Text** is measured with [`measureText`](/jimp/methods/measure-text/) and [`measureTextHeight`](/jimp/methods/measure-text-height/) and drawn with [`print`](/jimp/methods/print/), so it wraps exactly like `print`. A text node without a set width is as wide as its longest line, up to the space there is.
+- **Text** is measured with [`measureText`](/jimp/methods/measure-text/) and [`measureTextHeight`](/jimp/methods/measure-text-height/) and drawn with [`print`](/jimp/methods/print/), so it wraps exactly like `print`. A text node without a set width is as wide as its longest line, up to the space there is. In a row it shrinks with its siblings from the width of its longest line.
 - **Whole pixels.** Positions are worked out with fractions, then each node's edges are rounded to whole pixels, so neighbors still touch and backgrounds stay crisp.
 - **Shadows show through.** Like [`boxShadow`](/jimp/methods/box-shadow/), a shadow is drawn under the whole box, so it shows through a transparent or semi-transparent background, where CSS would hide it.
 - **Validation.** The tree is checked before anything is drawn. Unknown props, like `justifyContent`, and invalid values throw a `ZodError` with the path to the node. Text without a font throws ``layout: text needs a font. Set `font` on the text or on a box around it.`` A `loadTTF` font without a `fontSize` throws too, and so does a `fontSize`, `color`, `lineHeight` or `letterSpacing` set on text with a bitmap font. An image node with a path, URL or buffer throws when the `Jimp` class has no `read`.
