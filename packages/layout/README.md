@@ -57,20 +57,22 @@ const card = await render(
 await card.write("og-card.png");
 ```
 
-Or skip the compile step and write the tree as plain objects, with the same props:
+Or skip the compile step and build the tree with `createElement`, like React's, with the same props:
 
 ```ts
+import { createElement as h, render } from "@jimp/layout";
+
 const card = await render(
-  {
-    type: "box",
-    padding: 72,
-    font: regular,
-    color: "white",
-    children: [{ type: "text", text: "Hello", font: bold, fontSize: 72 }],
-  },
+  h(
+    "box",
+    { padding: 72, font: regular, color: "white" },
+    h("text", { font: bold, fontSize: 72 }, "Hello"),
+  ),
   { width: 1200, height: 630, Jimp },
 );
 ```
+
+`render` also takes the plain objects these build: `{ type: "box", padding: 72, children: [...] }`.
 
 - [Open Graph images guide](https://jimp-dev.github.io/jimp/guides/og-images/)
 - [render reference](https://jimp-dev.github.io/jimp/methods/render/)

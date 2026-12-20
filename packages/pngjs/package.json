@@ -1,6 +1,6 @@
 {
   "name": "@jimp/pngjs",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "PNG encoder and decoder in pure JavaScript, for Node.js and browsers. A maintained fork of pngjs.",
   "files": [
     "dist"
@@ -42,7 +42,7 @@
     "image"
   ],
   "dependencies": {
-    "pako": "^3.0.3"
+    "pako": "^1.0.11"
   },
   "devDependencies": {
     "@jimp/config-eslint": "workspace:*",

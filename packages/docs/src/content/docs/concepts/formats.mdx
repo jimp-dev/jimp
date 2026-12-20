@@ -43,7 +43,7 @@ Lossless, with full transparency. The best default for anything that isn't a pho
 
 - **Encoder and decoder:** [@jimp/pngjs](https://github.com/jimp-dev/jimp/tree/main/packages/pngjs), Jimp's fork of [pngjs](https://www.npmjs.com/package/pngjs).
 - **Encode options:** `colorType`, `filterType`, `deflateLevel`, `deflateStrategy`, `bitDepth`, `bgColor` and `icc`. By default Jimp picks the smallest format that loses nothing: a palette for images with 256 colors or fewer, grayscale (down to 1 bit per pixel) for gray ones, and no alpha channel for opaque ones. See [PNG options](/jimp/methods/get-buffer/#png).
-- **Decode options:** `checkCRC` (default `true`) throws when a chunk the image needs has the wrong checksum. Like browsers, Jimp ignores bytes after the end of the image, which some tools write, and reads files whose end marker is missing. 16-bit PNGs are decoded to 8 bits per channel.
+- **Decode options:** `checkCRC` (default `true`) throws when a chunk the image needs has the wrong checksum. Like browsers, Jimp ignores bytes after the end of the image, which some tools write, and reads files whose end marker is missing. 16-bit PNGs are decoded to 8 bits per channel. `maxResolutionInMP` (no limit by default) rejects larger images. With `readFrames` it limits all frames together.
 - **Animation:** `Jimp.read` reads the image that viewers without APNG support show, usually the first frame. [`Jimp.readFrames`](/jimp/methods/read-frames/) reads every frame of an APNG. Jimp doesn't write APNGs.
 - **Color profiles:** an `iCCP` profile is read on decode and written back on encode. See [Color Spaces](/jimp/guides/color-spaces/).
 

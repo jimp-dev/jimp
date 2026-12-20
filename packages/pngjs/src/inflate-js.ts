@@ -1,13 +1,17 @@
+// pako 1 rather than the latest, as that's what utif2 (for TIFFs) depends on:
+// installing both would add 2.5 MB. Only its low-level functions can stop after
+// a number of bytes.
 import {
-  ZStream,
-  Z_BUF_ERROR,
-  Z_OK,
-  Z_STREAM_END,
-  Z_SYNC_FLUSH,
-  zlibInflate,
-  zlibInflateEnd,
-  zlibInflateInit2,
-} from "pako";
+  inflate as zlibInflate,
+  inflateEnd as zlibInflateEnd,
+  inflateInit2 as zlibInflateInit2,
+} from "pako/lib/zlib/inflate.js";
+import ZStream from "pako/lib/zlib/zstream.js";
+
+const Z_OK = 0;
+const Z_STREAM_END = 1;
+const Z_SYNC_FLUSH = 2;
+const Z_BUF_ERROR = -5;
 
 /**
  * Inflates raw deflate data (no zlib header or checksum) with pako, stopping

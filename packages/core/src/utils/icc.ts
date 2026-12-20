@@ -1,5 +1,6 @@
 import { Buffer } from "buffer";
-import { Unzlib, zlibSync } from "fflate";
+import { deflate } from "pako/lib/deflate.js";
+import { Inflate } from "pako/lib/inflate.js";
 
 import { APP0, APP1, readJpegSegments } from "./exif.js";
 
@@ -158,7 +159,9 @@ function inflateProfile(compressed: Buffer) {
   const parts: Uint8Array[] = [];
   let length = 0;
   let tooLarge = false;
-  const stream = new Unzlib((part) => {
+  const stream = new Inflate();
+
+  stream.onData = (part) => {
     length += part.length;
 
     if (length > MAX_PNG_PROFILE_LENGTH) {
@@ -167,19 +170,31 @@ function inflateProfile(compressed: Buffer) {
     }
 
     parts.push(part);
-  });
+  };
 
   for (
     let offset = 0;
-    offset < compressed.length && !tooLarge;
+    offset < compressed.length && !tooLarge && !stream.ended;
     offset += PNG_PROFILE_CHUNK
   ) {
-    const end = Math.min(offset + PNG_PROFILE_CHUNK, compressed.length);
+    // Never finishing the stream ourselves: pako 1 returns what it has so far
+    // without an error for data that ends early
+    stream.push(compressed.subarray(offset, offset + PNG_PROFILE_CHUNK), false);
 
-    stream.push(compressed.subarray(offset, end), end === compressed.length);
+    if (stream.err) {
+      throw new Error(`Invalid PNG colour profile: ${stream.msg}`);
+    }
   }
 
-  return tooLarge ? undefined : Buffer.concat(parts);
+  if (tooLarge) {
+    return undefined;
+  }
+
+  if (!stream.ended) {
+    throw new Error("Invalid PNG colour profile: it ends early");
+  }
+
+  return Buffer.concat(parts);
 }
 
 /** Inflates the profile in the iCCP chunk */
@@ -427,7 +442,7 @@ function writePngProfile(profile: Buffer, png: Buffer) {
   const body = Buffer.concat([
     Buffer.from("iCCP", "latin1"),
     Buffer.from(`${PNG_PROFILE_NAME}\0\0`, "latin1"),
-    zlibSync(profile),
+    deflate(profile),
   ]);
   const iccp = Buffer.alloc(body.length + 8);
 

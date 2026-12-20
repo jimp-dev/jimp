@@ -331,6 +331,56 @@ describe("truncated JPEGs", () => {
     ).toThrow(/truncated/);
     expect(performance.now() - start).toBeLessThan(1000);
   });
+
+  describe("many empty progressive scans don't each go over the whole frame", () => {
+    // The most scans the decoder allows, over a 8000x8000 frame
+    const emptyScan = "ffda0008010100013f00"; // AC first (Ss=1, Se=63)
+    const build = (scanData: string, beforeScans = "") =>
+      hex(
+        "ffd8" + // SOI
+          "ffdb004300" +
+          "01".repeat(64) + // DQT
+          "ffc2000b081f401f4001011100" + // SOF2, 8000x8000 grey
+          "ffc400141001" +
+          "00".repeat(16) + // DHT, AC table 0
+          beforeScans +
+          (emptyScan + scanData).repeat(999) +
+          emptyScan +
+          "ffd9", // EOI
+      );
+
+    test.each([
+      ["no data", build("")],
+      ["no data, with a restart interval", build("", "ffdd00040001")],
+      ["a restart marker, without a restart interval", build("ffd0")],
+      ["a restart marker out of sequence", build("ffd2", "ffdd0004ffff")],
+      ["an invalid marker", build("ff05", "ffdd00040001")],
+    ])("%s", (_, data) => {
+      const start = performance.now();
+
+      // The last scan ends at EOI, the others at the next SOS
+      expect(() => decodeJpeg(data)).toThrow(/truncated/);
+      expect(performance.now() - start).toBeLessThan(1000);
+    });
+  });
+
+  test("decoding resumes at the next restart marker after an invalid marker", () => {
+    const restarts = corpus("generated/p-restart1.jpg");
+    const expected = decodeJpeg(restarts);
+    const data = restarts.slice();
+    const scan = segments(data).find((s) => s.code === 0xda)!;
+
+    // An invalid marker at the start of the first scan's data
+    data[scan.end] = 0xff;
+    data[scan.end + 1] = 0x05;
+
+    const image = decodeJpeg(data);
+    const lastRows = (decoded: typeof image) =>
+      decoded.data.slice(decoded.width * 4 * 32);
+
+    expect(image.data).not.toEqual(expected.data);
+    expectSamePixels(lastRows(image), lastRows(expected));
+  });
 });
 
 describe("limits", () => {

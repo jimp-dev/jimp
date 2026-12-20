@@ -6,7 +6,7 @@ import {
   distance,
   palette as paletteQuantizers,
   utils,
-} from "image-q";
+} from "@jimp/image-q";
 import { z } from "zod";
 
 const QuantizeOptionsSchema = z

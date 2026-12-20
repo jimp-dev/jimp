@@ -42,7 +42,7 @@ If the rest of your project uses React, leave `tsconfig.json` alone and start ea
 
 If your `tsconfig.json` has `"jsx": "preserve"`, as Astro's does, add `/** @jsxRuntime automatic */` above it too.
 
-Node.js can't run JSX by itself, so compile the file with `tsc` or your bundler, or run it with a loader such as [tsx](https://tsx.is). If you'd rather not compile anything, every step below also shows the same card as plain objects: pick **Objects** on any of the tabs.
+Node.js can't run JSX by itself, so compile the file with `tsc` or your bundler, or run it with a loader such as [tsx](https://tsx.is). If you'd rather not compile anything, every step below also builds the same card with `createElement`, which works like React's and returns the same plain objects: pick **Objects** on any of the tabs.
 
 You also need a font. `@jimp/layout` draws text with the fonts [`loadTTF`](/jimp/methods/load-ttf/) loads (TrueType, OpenType or WOFF) at any size and color, or with the bitmap fonts from [`loadFont`](/jimp/methods/load-font/). This guide uses [Inter](https://rsms.me/inter/) in two weights.
 
@@ -107,29 +107,30 @@ You also need a font. `@jimp/layout` draws text with the fonts [`loadTTF`](/jimp
    import { Jimp } from "jimp";
    import { loadTTF } from "jimp/load-ttf";
    import {
+     createElement as h,
      render,
-     type BoxNode,
-     type LayoutNode,
+     type LayoutChildren,
    } from "@jimp/layout";
 
    const regular = await loadTTF("Inter-Regular.otf");
    const bold = await loadTTF("Inter-Bold.otf");
 
-   const card = (
-     children: LayoutNode[] = [],
-   ): BoxNode => ({
-     type: "box",
-     padding: 72,
-     justify: "space-between",
-     background: {
-       type: "linear",
-       angle: 135,
-       stops: ["#1b1840", "#3a2d7a"],
-     },
-     font: regular,
-     color: "white",
-     children,
-   });
+   const card = (...children: LayoutChildren[]) =>
+     h(
+       "box",
+       {
+         padding: 72,
+         justify: "space-between",
+         background: {
+           type: "linear",
+           angle: 135,
+           stops: ["#1b1840", "#3a2d7a"],
+         },
+         font: regular,
+         color: "white",
+       },
+       ...children,
+     );
 
    const image = await render(card(), {
      width: 1200,
@@ -142,6 +143,8 @@ You also need a font. `@jimp/layout` draws text with the fonts [`loadTTF`](/jimp
 
    </TabItem>
    </Tabs>
+
+   `createElement(type, props, ...children)` takes the node's type, `"box"`, `"text"` or `"image"`, then its props, then its children, like React's. Importing it as `h` keeps the tree short.
 
    `render` returns a Jimp image, so you can [`write`](/jimp/methods/write/) it, get its bytes with [`getBuffer`](/jimp/methods/get-buffer/), or keep editing it.
    The gradient's `angle` works like CSS `linear-gradient`: `135` goes from the top left to the bottom right. Gradients are sized to the box they fill.
@@ -217,32 +220,29 @@ You also need a font. `@jimp/layout` draws text with the fonts [`loadTTF`](/jimp
      tags: ["jimp", "layout", "og-images"],
    };
 
-   const body = (
-     title: string,
-     description: string,
-   ): BoxNode => ({
-     type: "box",
-     gap: 24,
-     children: [
-       {
-         type: "text",
-         text: title,
-         font: bold,
-         fontSize: 72,
-         lineHeight: 84,
-         maxLines: 2,
-       },
-       {
-         type: "text",
-         text: description,
-         fontSize: 32,
-         color: "#c9c4f0",
-       },
-     ],
-   });
+   const body = (title: string, description: string) =>
+     h(
+       "box",
+       { gap: 24 },
+       h(
+         "text",
+         {
+           font: bold,
+           fontSize: 72,
+           lineHeight: 84,
+           maxLines: 2,
+         },
+         title,
+       ),
+       h(
+         "text",
+         { fontSize: 32, color: "#c9c4f0" },
+         description,
+       ),
+     );
 
    const image = await render(
-     card([body(post.title, post.description)]),
+     card(body(post.title, post.description)),
      {
        width: 1200,
        height: 630,
@@ -305,14 +305,11 @@ You also need a font. `@jimp/layout` draws text with the fonts [`loadTTF`](/jimp
    ```ts title="og-card.ts"
    const avatar = await Jimp.read("avatar.png");
 
-   const header = (site: string): BoxNode => ({
-     type: "box",
-     direction: "row",
-     align: "center",
-     gap: 20,
-     children: [
-       {
-         type: "image",
+   const header = (site: string) =>
+     h(
+       "box",
+       { direction: "row", align: "center", gap: 20 },
+       h("image", {
          src: avatar,
          width: 64,
          aspectRatio: 1,
@@ -321,21 +318,15 @@ You also need a font. `@jimp/layout` draws text with the fonts [`loadTTF`](/jimp
          borderWidth: 3,
          borderColor: "white",
          background: "white",
-       },
-       {
-         type: "text",
-         text: site,
-         fontSize: 28,
-         color: "#c9c4f0",
-       },
-     ],
-   });
+       }),
+       h("text", { fontSize: 28, color: "#c9c4f0" }, site),
+     );
 
    const image = await render(
-     card([
+     card(
        header(post.site),
        body(post.title, post.description),
-     ]),
+     ),
      { width: 1200, height: 630, Jimp },
    );
    ```
@@ -403,41 +394,40 @@ You also need a font. `@jimp/layout` draws text with the fonts [`loadTTF`](/jimp
    <TabItem label="Objects">
 
    ```ts title="og-card.ts"
-   const tag = (label: string): BoxNode => ({
-     type: "box",
-     padding: [10, 22],
-     radius: 999,
-     background: "#ffd83a",
-     shadow: {
-       y: 6,
-       blur: 12,
-       color: "rgba(0, 0, 0, 0.35)",
-     },
-     children: [
+   const tag = (label: string) =>
+     h(
+       "box",
        {
-         type: "text",
-         text: `#${label}`,
-         font: bold,
-         fontSize: 24,
-         color: "#1b1840",
+         padding: [10, 22],
+         radius: 999,
+         background: "#ffd83a",
+         shadow: {
+           y: 6,
+           blur: 12,
+           color: "rgba(0, 0, 0, 0.35)",
+         },
        },
-     ],
-   });
+       h(
+         "text",
+         { font: bold, fontSize: 24, color: "#1b1840" },
+         "#",
+         label,
+       ),
+     );
 
-   const tags = (labels: string[]): BoxNode => ({
-     type: "box",
-     direction: "row",
-     wrap: true,
-     gap: 12,
-     children: labels.map(tag),
-   });
+   const tags = (labels: string[]) =>
+     h(
+       "box",
+       { direction: "row", wrap: true, gap: 12 },
+       labels.map(tag),
+     );
 
    const image = await render(
-     card([
+     card(
        header(post.site),
        body(post.title, post.description),
        tags(post.tags),
-     ]),
+     ),
      { width: 1200, height: 630, Jimp },
    );
 
@@ -481,6 +471,7 @@ Grain is the same every time for the same options, so cached cards don't change.
 
 The components return plain objects, the same ones the **Objects** tabs build, so there's no React, virtual DOM or hooks: `<Card>` runs `Card` once and the result goes straight to `render`.
 Inside a `Text`, children are joined into one string, which is why `#{label}` works. Inside a `Box`, arrays from `.map()` are flattened, and `null`, `false` and empty strings are skipped, so `{subtitle && <Text>{subtitle}</Text>}` works too.
+`createElement` follows the same rules, and can call your components too: `h(Tag, { label: "new" })` is `<Tag label="new" />`.
 See [JSX](/jimp/methods/render/#jsx) on the `render` page for all the rules.
 
 ## Serve the card

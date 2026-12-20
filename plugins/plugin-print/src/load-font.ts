@@ -1,9 +1,9 @@
 import {
-  isWebWorker,
   loadBitmapFontData,
   processBitmapFont,
   resolvePagePath,
 } from "./load-bitmap-font.js";
+import { isWebWorker } from "./runtime.js";
 
 // Strings Node can only load with fetch
 const URL_LIKE = /^(https?|data|blob):/i;

@@ -97,7 +97,7 @@ PNG has no size limit unless you set one.
 
 | Option              | Default | Description                                                                                                       |
 | ------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| `maxResolutionInMP` | none    | Largest image, in megapixels, that will be decoded. Read from the PNG's header. Each frame of an APNG is checked. |
+| `maxResolutionInMP` | none    | Largest image, in megapixels, that will be decoded. Read from the PNG's header. With `readFrames` it limits all frames of an APNG together. |
 | `checkCRC`          | `true`  | Throw if a chunk's checksum doesn't match.                                                                        |
 
 ### ICO (`image/x-icon`)
@@ -167,6 +167,7 @@ When an image is over a limit, decoding throws before any pixel memory is alloca
 | TIFF pages | `TIFF pages together exceed the maximum resolution of <n> megapixels. Decode fewer pages with maxFrames, or raise maxResolutionInMP` |
 | BMP    | `BMP dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`          |
 | PNG    | `PNG dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`          |
+| APNG frames | `APNG has <count> frames of <w>x<h>, which together exceed the maximum resolution of <n> megapixels. Decode fewer frames with maxFrames, or raise maxResolutionInMP` |
 | WebP   | `WebP dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`         |
 | AVIF   | `AVIF dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`         |
 | WebP, AVIF | `Couldn't read the WebP's dimensions to check maxResolutionInMP` (or the AVIF's) |

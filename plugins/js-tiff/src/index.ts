@@ -392,7 +392,12 @@ export default function tiff() {
   return {
     mime: "image/tiff",
     encode: (bitmap) => {
-      const tiff = utif.encodeImage(bitmap.data, bitmap.width, bitmap.height);
+      // utif2 writes ExtraSamples as 1, associated (premultiplied) alpha, but
+      // the colors aren't premultiplied. Its types want a decoded IFD, but it
+      // writes every key as a tag, so only the tags to change are passed.
+      const tiff = utif.encodeImage(bitmap.data, bitmap.width, bitmap.height, {
+        t338: [2],
+      } as Partial<IFD> as IFD);
       return Buffer.from(tiff);
     },
     decode: (data, { maxResolutionInMP = 100 }: DecodeTiffOptions = {}) =>

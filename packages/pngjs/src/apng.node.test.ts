@@ -75,6 +75,60 @@ describe("decodeFrames", () => {
     ).toHaveLength(2);
   });
 
+  test("counts the frames together against maxResolutionInMP", () => {
+    // blend-dispose is 6 frames of 32x32, each a copy of the whole image
+    const data = read("blend-dispose");
+    const frame = (32 * 32) / 1_000_000;
+
+    expect(() => decodeFrames(data, { maxResolutionInMP: frame * 5 })).toThrow(
+      "APNG has 6 frames of 32x32, which together exceed the maximum resolution",
+    );
+    expect(
+      decodeFrames(data, { maxResolutionInMP: frame * 5, maxFrames: 5 }).frames,
+    ).toHaveLength(5);
+    expect(
+      decodeFrames(data, { maxResolutionInMP: frame * 6 }).frames,
+    ).toHaveLength(6);
+  });
+
+  test("maxResolutionInMP covers a single frame", () => {
+    const frame = (32 * 32) / 1_000_000;
+    const still = encode({
+      width: 32,
+      height: 32,
+      data: new Uint8Array(32 * 32 * 4),
+    });
+    const message = "PNG dimensions 32x32 exceed the maximum resolution";
+
+    expect(() => decodeFrames(still, { maxResolutionInMP: frame / 2 })).toThrow(
+      message,
+    );
+    expect(
+      decodeFrames(still, { maxResolutionInMP: frame }).frames,
+    ).toHaveLength(1);
+
+    // Fewer frames don't help if one is over the limit
+    expect(() =>
+      decodeFrames(read("blend-dispose"), {
+        maxResolutionInMP: frame / 2,
+        maxFrames: 1,
+      }),
+    ).toThrow(message);
+  });
+
+  test("a huge image over maxResolutionInMP fails before decoding it", () => {
+    // The header claims 60000x60000 pixels, 14.4 GB of RGBA
+    const data = read("blend-dispose").slice();
+    const view = new DataView(data.buffer);
+
+    view.setUint32(16, 60_000);
+    view.setUint32(20, 60_000);
+
+    expect(() =>
+      decodeFrames(data, { checkCRC: false, maxResolutionInMP: 100 }),
+    ).toThrow("PNG dimensions 60000x60000 exceed");
+  });
+
   test("16-bit output", () => {
     const frames8 = decodeFrames(read("ffmpeg")).frames;
     const frames16 = decodeFrames(read("ffmpeg"), { outputDepth: 16 }).frames;

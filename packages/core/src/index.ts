@@ -16,7 +16,6 @@ import {
   scanIterator,
   SRGB,
 } from "@jimp/utils";
-import { to } from "await-to-js";
 import { hasFileSystem, readFile, writeFile } from "@jimp/file-ops";
 import mime from "mime/lite.js";
 import Mime from "mime/Mime.js";
@@ -106,9 +105,11 @@ async function loadInput(url: string | ImageInput): Promise<ImageInput> {
     return readFile(url);
   }
 
-  const [fetchErr, response] = await to(fetch(url));
+  let response: Response;
 
-  if (fetchErr) {
+  try {
+    response = await fetch(url);
+  } catch {
     throw new Error(`Could not load Buffer from URL: ${url}`);
   }
 
@@ -116,9 +117,11 @@ async function loadInput(url: string | ImageInput): Promise<ImageInput> {
     throw new Error(`HTTP Status ${response.status} for url ${url}`);
   }
 
-  const [arrayBufferErr, data] = await to(response.arrayBuffer());
+  let data: ArrayBuffer;
 
-  if (arrayBufferErr) {
+  try {
+    data = await response.arrayBuffer();
+  } catch {
     throw new Error(`Could not load Buffer from ${url}`);
   }
 
@@ -552,16 +555,23 @@ export function createJimp<
     return format;
   }
 
-  /** Set the MIME type, EXIF data and ICC profile of a decoded image */
+  /**
+   * Set the MIME type, EXIF data and ICC profile of a decoded image.
+   * `iccProfile` is the result of `readIccProfile` on the same data, read by
+   * the caller so the frames of an animation can share one read. It isn't a
+   * default parameter: a missing profile is `undefined`, which would read the
+   * data again for every frame.
+   */
   function readMetadata(
     image: InstanceType<typeof CustomJimp>,
     format: Format<any>,
     buffer: Buffer,
-    options: ReadOptions | undefined
+    options: ReadOptions | undefined,
+    iccProfile: Buffer | undefined
   ) {
     image.mime = format.mime;
     readExif(image, buffer, { rotate: options?.exifRotate ?? true });
-    image.iccProfile = readIccProfile(buffer);
+    image.iccProfile = iccProfile;
   }
 
   /**
@@ -834,11 +844,16 @@ export function createJimp<
         { maxFrames }
       );
 
+      // Every frame comes from the same encoded data, so its profile is read
+      // once: inflating a PNG's iCCP chunk per frame repeats that work and
+      // keeps a copy of the profile for each of them
+      const iccProfile = readIccProfile(actualBuffer);
+
       return {
         frames: frames.map(({ bitmap, delay }) => {
           const image = new CustomJimp(bitmap) as Instance;
 
-          readMetadata(image, format, actualBuffer, options);
+          readMetadata(image, format, actualBuffer, options, iccProfile);
 
           return delay === undefined ? { image } : { image, delay };
         }),
@@ -910,7 +925,13 @@ export function createJimp<
         )
       ) as Instance;
 
-      readMetadata(image, format, actualBuffer, options);
+      readMetadata(
+        image,
+        format,
+        actualBuffer,
+        options,
+        readIccProfile(actualBuffer)
+      );
 
       return image;
     }

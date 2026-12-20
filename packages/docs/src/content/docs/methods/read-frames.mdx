@@ -128,7 +128,8 @@ The WASM format plugins, including WebP, AVIF and JPEG XL, read a single frame.
 <Aside type="caution" title="Memory">
   Every frame is a full image of 4 bytes per pixel, so a 500 × 500 GIF with 500
   frames takes 500 MB. For GIF and TIFF, the format's `maxResolutionInMP` limit
-  (100 megapixels by default) applies to **all the frames together**. Pass
+  (100 megapixels by default) applies to **all the frames together**, and so
+  does PNG's, which has no limit unless you set one. Pass
   `maxFrames` to read fewer frames, or raise the limit if you trust the file.
 </Aside>
 

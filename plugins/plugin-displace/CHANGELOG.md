@@ -1,3 +1,19 @@
+# v2.2.2 (Sun Nov 29 2026)
+
+:tada: This release contains work from a new contributor! :tada:
+
+Thank you, Anish Pentyala ([@anishpentyala](https://github.com/anishpentyala)), for all your work!
+
+#### 🐛 Bug Fix
+
+- Fix displacement when the image is its own map [#1574](https://github.com/jimp-dev/jimp/pull/1574) ([@anishpentyala](https://github.com/anishpentyala))
+
+#### Authors: 1
+
+- Anish Pentyala ([@anishpentyala](https://github.com/anishpentyala))
+
+---
+
 # v2.1.0 (Tue Nov 24 2026)
 
 #### 📝 Documentation

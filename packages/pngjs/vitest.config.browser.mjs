@@ -16,7 +16,13 @@ export default defineConfig({
     ],
   },
   // Pre-bundle pako so Vite doesn't discover it mid-run and reload the tests
-  optimizeDeps: { include: ["pako"] },
+  optimizeDeps: {
+    include: [
+      "pako/lib/deflate.js",
+      "pako/lib/zlib/inflate.js",
+      "pako/lib/zlib/zstream.js",
+    ],
+  },
   test: {
     include: ["src/**/*.test.ts"],
     exclude: ["**/*.node.test.ts", "**/node_modules/**", "**/dist/**"],

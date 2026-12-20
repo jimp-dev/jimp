@@ -1377,6 +1377,16 @@
         "test",
         "code"
       ]
+    },
+    {
+      "login": "anishpentyala",
+      "name": "Anish Pentyala",
+      "avatar_url": "https://avatars.githubusercontent.com/u/96276529?v=4",
+      "profile": "https://github.com/anishpentyala",
+      "contributions": [
+        "test",
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,
