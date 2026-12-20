@@ -286,6 +286,9 @@ export function colorDiff(
       max(sq(rgba1.b - rgba2.b), sq(rgba1.b - rgba2.b - rgba1A + rgba2A))) /
     maxVal;
 
+  // The formula is meant for premultiplied colors, but Jimp's are straight
+  // alpha, so opposing color and alpha differences (transparent white vs
+  // opaque black) can push it up to 4.
   return Math.min(1, diff);
 }
 
