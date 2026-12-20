@@ -370,6 +370,76 @@ describe("grow and shrink", () => {
     ]);
   });
 
+  test("grow below 1 takes only that share of the spare space", async () => {
+    // The filled part of a progress bar at 70%
+    expect(
+      await childBoxes(
+        block({ direction: "row", children: [block({ grow: 0.7 })] }),
+      ),
+    ).toStrictEqual([{ x: 0, y: 0, width: 140, height: 100 }]);
+
+    expect(
+      await childBoxes(
+        block({
+          direction: "row",
+          children: [
+            block({ width: 40, grow: 0.25 }),
+            block({ width: 60, grow: 0.5 }),
+          ],
+        }),
+      ),
+    ).toStrictEqual([
+      { x: 0, y: 0, width: 65, height: 100 },
+      { x: 65, y: 0, width: 110, height: 100 },
+    ]);
+  });
+
+  test("justify places the space a grow below 1 leaves", async () => {
+    expect(
+      await childBoxes(
+        block({
+          direction: "row",
+          justify: "center",
+          children: [block({ width: 40 }), block({ grow: 0.5 })],
+        }),
+      ),
+    ).toStrictEqual([
+      { x: 40, y: 0, width: 40, height: 100 },
+      { x: 80, y: 0, width: 80, height: 100 },
+    ]);
+  });
+
+  test("grow below 1 takes only that share of a column's spare space", async () => {
+    expect(
+      await childBoxes(
+        block({
+          children: [block({ height: 20, grow: 0.25 }), block({ grow: 0.25 })],
+        }),
+      ),
+    ).toStrictEqual([
+      { x: 0, y: 0, width: 200, height: 40 },
+      { x: 0, y: 40, width: 200, height: 20 },
+    ]);
+  });
+
+  test("a child that hits its min while shrink adds up to less than 1", async () => {
+    // The second takes back its share of all the missing space, as in CSS
+    expect(
+      await childBoxes(
+        block({
+          direction: "row",
+          children: [
+            block({ width: 150, minWidth: 130, shrink: 0.25 }),
+            block({ width: 150, shrink: 0.25 }),
+          ],
+        }),
+      ),
+    ).toStrictEqual([
+      { x: 0, y: 0, width: 130, height: 100 },
+      { x: 130, y: 0, width: 125, height: 100 },
+    ]);
+  });
+
   test("a child that hits its max gives the rest to the others", async () => {
     expect(
       await childBoxes(
@@ -410,6 +480,79 @@ describe("grow and shrink", () => {
       { x: 0, y: 0, width: 150, height: 100 },
       { x: 150, y: 0, width: 50, height: 100 },
     ]);
+  });
+
+  test("shrink below 1 takes back only that share of the missing space", async () => {
+    expect(
+      await childBoxes(
+        block({
+          direction: "row",
+          children: [
+            block({ width: 200, shrink: 0.5 }),
+            block({ width: 100, shrink: 0 }),
+          ],
+        }),
+      ),
+    ).toStrictEqual([
+      { x: 0, y: 0, width: 150, height: 100 },
+      { x: 150, y: 0, width: 100, height: 100 },
+    ]);
+  });
+
+  test("distribute shares out what's left when a child with a grow below 1 hits its max", () => {
+    const item = { basis: 0, shrink: 1, min: 0, max: Infinity };
+
+    // The second takes its share of all the space, as in CSS
+    expect(
+      distribute(
+        [
+          { ...item, grow: 0.5, max: 10 },
+          { ...item, grow: 0.25 },
+        ],
+        100,
+      ),
+    ).toStrictEqual([10, 25]);
+  });
+
+  test("distribute shares out what's left when a child with a grow below 1 hits its min", () => {
+    const item = { basis: 0, shrink: 1, min: 0, max: Infinity };
+
+    expect(
+      distribute(
+        [
+          { ...item, grow: 0.25, min: 80 },
+          { ...item, grow: 0.25 },
+        ],
+        100,
+      ),
+    ).toStrictEqual([80, 20]);
+  });
+
+  test("distribute freezes items whose basis is already past their limit", () => {
+    const item = { basis: 0, grow: 0, shrink: 0, min: 0, max: Infinity };
+
+    // Growing, the first is held at its max and the second takes its share
+    // of the space left beside that, not beside the basis
+    expect(
+      distribute(
+        [
+          { ...item, basis: 100, max: 50, grow: 0.5 },
+          { ...item, grow: 0.25 },
+        ],
+        200,
+      ),
+    ).toStrictEqual([50, 37.5]);
+
+    // Shrinking, the first is held at its min
+    expect(
+      distribute(
+        [
+          { ...item, min: 50, shrink: 0.5 },
+          { ...item, basis: 200, shrink: 0.5 },
+        ],
+        100,
+      ),
+    ).toStrictEqual([50, 125]);
   });
 
   test("distribute freezes items at their limits", () => {

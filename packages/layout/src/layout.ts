@@ -267,6 +267,12 @@ interface FlexItem {
  * Grow or shrink the items to fill `space`, like CSS's flexible lengths: free
  * space is shared by `grow`, missing space is taken by `shrink` times the
  * size, and items that hit their min or max are frozen there.
+ *
+ * As in CSS, when the factors of the items still flexing add up to less than
+ * 1, they take only that share of the free space at the start (e.g. a lone
+ * `grow: 0.5` takes half of it) and the rest is left over, for `justify` to
+ * place. An item whose basis is already past its max when growing, or below
+ * its min when shrinking, is frozen at its clamped size from the start.
  */
 export function distribute(items: FlexItem[], space: number) {
   // Items that don't flex stay at their basis, within their min and max
@@ -274,11 +280,20 @@ export function distribute(items: FlexItem[], space: number) {
     Math.max(item.min, Math.min(item.max, item.basis)),
   );
   const growing = space > sizes.reduce((total, size) => total + size, 0);
-  const frozen = items.map((item) => (growing ? item.grow : item.shrink) === 0);
+  const factor = (item: FlexItem) => (growing ? item.grow : item.shrink);
+  // Items that can't flex, and those whose basis is already past the limit
+  // they'd flex towards, stay at their clamped size from the start
+  const frozen = items.map(
+    (item, i) =>
+      factor(item) === 0 ||
+      (growing ? item.basis > sizes[i]! : item.basis < sizes[i]!),
+  );
+  let initialFree: number | undefined;
 
   for (let pass = 0; pass <= items.length; pass++) {
     let free = space;
     let weights = 0;
+    let factors = 0;
 
     items.forEach((item, i) => {
       if (frozen[i]) {
@@ -286,11 +301,20 @@ export function distribute(items: FlexItem[], space: number) {
       } else {
         free -= item.basis;
         weights += growing ? item.grow : item.shrink * item.basis;
+        factors += factor(item);
       }
     });
 
     if (frozen.every(Boolean)) {
       break;
+    }
+
+    initialFree ??= free;
+
+    // Like CSS, factors that add up to less than 1 only take that share of
+    // the space, e.g. `grow: 0.5` on its own takes half of it
+    if (factors < 1 && Math.abs(initialFree * factors) < Math.abs(free)) {
+      free = initialFree * factors;
     }
 
     const targets: number[] = [];
