@@ -373,4 +373,41 @@ describe("Autocrop", () => {
       h: 2,
     });
   });
+
+  test("tolerance 1 matches even transparent white against opaque black", async () => {
+    const width = 6;
+    const height = 6;
+    const data = Buffer.alloc(width * height * 4);
+
+    for (let i = 0; i < data.length; i += 4) {
+      data.set([255, 255, 255, 0], i);
+    }
+
+    for (const [x, y] of [
+      [2, 2],
+      [3, 2],
+      [2, 3],
+      [3, 3],
+    ]) {
+      data.set([0, 0, 0, 255], (y! * width + x!) * 4);
+    }
+
+    const image = jimp.fromBitmap({ width, height, data });
+
+    // At the maximum tolerance every pixel matches the border, so the whole
+    // image is border and nothing is cropped.
+    expect(image.autocropRect({ tolerance: 1 })).toEqual({
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 6,
+    });
+    // Just below it, the black block still stops the crop.
+    expect(image.autocropRect({ tolerance: 0.99 })).toEqual({
+      x: 2,
+      y: 2,
+      w: 2,
+      h: 2,
+    });
+  });
 });
