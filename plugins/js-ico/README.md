@@ -13,6 +13,8 @@ An ICO file holds several images, usually the same icon at different sizes. Each
 
 Pick another image by its position in the file with `index`, or by `size`: the smallest image whose longest side is at least that big, or the largest image if they're all smaller.
 
+`maxResolutionInMP` (default `100`) rejects larger images, in megapixels, before decoding them. Pass `maxResolutionInMP: Infinity` for no limit.
+
 ```ts
 import { Jimp } from "jimp";
 

@@ -93,20 +93,18 @@ With [`Jimp.readFrames`](/jimp/methods/read-frames/), the limit applies to all t
 
 ### PNG (`image/png`)
 
-PNG has no size limit unless you set one.
-
 | Option              | Default | Description                                                                                                       |
 | ------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| `maxResolutionInMP` | none    | Largest image, in megapixels, that will be decoded. Read from the PNG's header. With `readFrames` it limits all frames of an APNG together. |
+| `maxResolutionInMP` | `100`   | Largest image, in megapixels, that will be decoded. Read from the PNG's header. With `readFrames` it limits all frames of an APNG together. |
 | `checkCRC`          | `true`  | Throw if a chunk's checksum doesn't match.                                                                        |
 
 ### ICO (`image/x-icon`)
 
-ICO has no size limit unless you set one. Its other options pick which image in the file to decode:
+The other options pick which image in the file to decode:
 
 | Option              | Default | Description                                                                                                       |
 | ------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| `maxResolutionInMP` | none    | Largest image, in megapixels, that will be decoded. Checked against the chosen image's header.                    |
+| `maxResolutionInMP` | `100`   | Largest image, in megapixels, that will be decoded. Checked against the chosen image's header.                    |
 | `size`              | none    | Decode the smallest image whose longest side is at least this many pixels, or the largest if they're all smaller. |
 | `index`             | none    | Decode the image at this position in the file.                                                                    |
 
@@ -200,9 +198,9 @@ async function readUpload(data: ArrayBuffer) {
 }
 ```
 
-<Aside type="caution" title="Set limits for PNG, ICO, WebP and AVIF">
-  PNG, ICO, WebP and AVIF have no limit by default, so a small crafted file can
-  still use a lot of memory. If you accept untrusted uploads, pass
+<Aside type="caution" title="Set limits for WebP and AVIF">
+  The WASM WebP and AVIF plugins have no limit by default, so a small crafted
+  file can still use a lot of memory. If you accept untrusted uploads, pass
   `maxResolutionInMP` for them too. The [image server](/jimp/guides/image-server/)
   sets it for every format that has it.
 </Aside>

@@ -35,6 +35,41 @@ describe("PNG", () => {
     expect(image.bitmap.width).toBe(width);
   });
 
+  test("maxResolutionInMP defaults to 100 megapixels", async () => {
+    const source = new jimp({ width: 2, height: 2, color: 0xff0000ff });
+    const buffer = Buffer.from(await source.getBuffer("image/png"));
+
+    // The IHDR now claims 10100x10000, 101 megapixels, in a tiny file. The
+    // header is checked before decoding, so the wrong CRC doesn't matter.
+    buffer.writeUInt32BE(10_100, 16);
+    buffer.writeUInt32BE(10_000, 20);
+
+    const message =
+      "PNG dimensions 10100x10000 exceed the maximum resolution of 100 megapixels";
+
+    await expect(jimp.fromBuffer(buffer)).rejects.toThrow(message);
+    await expect(jimp.readFrames(buffer)).rejects.toThrow(message);
+  });
+
+  test("maxResolutionInMP: Infinity removes the default limit", async () => {
+    const source = new jimp({ width: 2, height: 2, color: 0xff0000ff });
+    const buffer = Buffer.from(await source.getBuffer("image/png"));
+
+    // Claim 10100x10000 again. Without a limit the header passes, and the
+    // decoder fails later on the IHDR's now wrong CRC instead.
+    buffer.writeUInt32BE(10_100, 16);
+    buffer.writeUInt32BE(10_000, 20);
+
+    const options = { "image/png": { maxResolutionInMP: Infinity } };
+
+    await expect(jimp.fromBuffer(buffer, options)).rejects.not.toThrow(
+      /maximum resolution/,
+    );
+    await expect(jimp.readFrames(buffer, options)).rejects.not.toThrow(
+      /maximum resolution/,
+    );
+  });
+
   test("decodes 16-bit PNGs to 8 bits", async () => {
     const source = new PNG({ width: 1, height: 1 });
     source.data = Buffer.from(new Uint16Array(4).fill(0x8000).buffer);
