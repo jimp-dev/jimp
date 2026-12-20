@@ -211,6 +211,11 @@ interface Constraints {
    * aspect ratio, for its minimum size in a column
    */
   contentHeight?: boolean;
+  /**
+   * measure the node for its flex base size along this axis, which ignores
+   * its min and max on it like CSS (they're applied when it's flexed)
+   */
+  flexBasis?: "width" | "height";
 }
 
 type Length = number | `${number}%` | "auto" | undefined;
@@ -228,8 +233,16 @@ function resolveLength(length: Length, base: number | undefined) {
   return base === undefined ? undefined : (parseFloat(length) / 100) * base;
 }
 
-/** The node's own limits on its width and height */
-function limits(r: ResolvedNode, baseWidth?: number, baseHeight?: number) {
+/**
+ * The node's own limits on its width and height. `ignore` drops the min and
+ * max on one axis, leaving only the padding and border.
+ */
+function limits(
+  r: ResolvedNode,
+  baseWidth?: number,
+  baseHeight?: number,
+  ignore?: "width" | "height",
+) {
   const { node, padding, border } = r;
   const insetX = padding.left + padding.right + border * 2;
   const insetY = padding.top + padding.bottom + border * 2;
@@ -237,10 +250,15 @@ function limits(r: ResolvedNode, baseWidth?: number, baseHeight?: number) {
   // padding and border
   const clamp = (value: number, min: number, max: number, inset: number) =>
     Math.max(inset, min, Math.min(max, value));
-  const minWidth = resolveLength(node.minWidth, baseWidth) ?? 0;
-  const maxWidth = resolveLength(node.maxWidth, baseWidth) ?? Infinity;
-  const minHeight = resolveLength(node.minHeight, baseHeight) ?? 0;
-  const maxHeight = resolveLength(node.maxHeight, baseHeight) ?? Infinity;
+  const length = (
+    value: Length | undefined,
+    base: number | undefined,
+    axis: string,
+  ) => (ignore === axis ? undefined : resolveLength(value, base));
+  const minWidth = length(node.minWidth, baseWidth, "width") ?? 0;
+  const maxWidth = length(node.maxWidth, baseWidth, "width") ?? Infinity;
+  const minHeight = length(node.minHeight, baseHeight, "height") ?? 0;
+  const maxHeight = length(node.maxHeight, baseHeight, "height") ?? Infinity;
 
   return {
     insetX,
@@ -261,12 +279,15 @@ interface FlexItem {
   shrink: number;
   min: number;
   max: number;
+  /** the padding and border along the axis, which shrinking leaves alone */
+  inset?: number;
 }
 
 /**
  * Grow or shrink the items to fill `space`, like CSS's flexible lengths: free
  * space is shared by `grow`, missing space is taken by `shrink` times the
- * size, and items that hit their min or max are frozen there.
+ * size inside the padding and border, and items that hit their min or max
+ * are frozen there.
  *
  * As in CSS, when the factors of the items still flexing add up to less than
  * 1, they take only that share of the free space at the start (e.g. a lone
@@ -281,6 +302,12 @@ export function distribute(items: FlexItem[], space: number) {
   );
   const growing = space > sizes.reduce((total, size) => total + size, 0);
   const factor = (item: FlexItem) => (growing ? item.grow : item.shrink);
+  // Like CSS, shrinking is by the size inside the padding and border, so a
+  // box with only padding doesn't shrink
+  const weight = (item: FlexItem) =>
+    growing
+      ? item.grow
+      : item.shrink * Math.max(0, item.basis - (item.inset ?? 0));
   // Items that can't flex, and those whose basis is already past the limit
   // they'd flex towards, stay at their clamped size from the start
   const frozen = items.map(
@@ -300,7 +327,7 @@ export function distribute(items: FlexItem[], space: number) {
         free -= sizes[i]!;
       } else {
         free -= item.basis;
-        weights += growing ? item.grow : item.shrink * item.basis;
+        weights += weight(item);
         factors += factor(item);
       }
     });
@@ -325,8 +352,8 @@ export function distribute(items: FlexItem[], space: number) {
         return;
       }
 
-      const weight = growing ? item.grow : item.shrink * item.basis;
-      const target = item.basis + (weights > 0 ? (free * weight) / weights : 0);
+      const target =
+        item.basis + (weights > 0 ? (free * weight(item)) / weights : 0);
       const size = Math.max(item.min, Math.min(item.max, target));
 
       targets[i] = target;
@@ -363,6 +390,7 @@ export function layOut(r: ResolvedNode, c: Constraints): Frame {
     c.baseWidth,
     c.baseHeight,
     c.contentHeight,
+    c.flexBasis,
   ].join();
   const cached = r.cache.get(key);
 
@@ -452,6 +480,7 @@ function layOutUncached(r: ResolvedNode, c: Constraints): Frame {
     r,
     c.baseWidth,
     c.baseHeight,
+    c.flexBasis,
   );
   const ratio = node.aspectRatio;
   let width = c.width ?? resolveLength(node.width, c.baseWidth);
@@ -565,6 +594,25 @@ interface BoxSizing {
   clampHeight: (height: number) => number;
 }
 
+/**
+ * How much of the spare space goes before a child placed as the only one on
+ * its line, for `justify` and `align`. As in CSS, `space-between` places a
+ * single child at the start and `space-around` and `space-evenly` center it,
+ * and the static position of an absolute child is the start for `stretch`.
+ */
+const staticShare: Record<
+  NonNullable<BoxNode["justify"] | BoxNode["align"]>,
+  number
+> = {
+  start: 0,
+  stretch: 0,
+  "space-between": 0,
+  center: 0.5,
+  "space-around": 0.5,
+  "space-evenly": 0.5,
+  end: 1,
+};
+
 /** Widths are sums of floats, so allow for rounding when checking a fit */
 const EPSILON = 1e-6;
 
@@ -607,6 +655,7 @@ function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
     availableChildMain?: number,
     availableChildCross?: number,
     contentMain = false,
+    flexBasis = false,
   ) =>
     layOut(
       child,
@@ -618,6 +667,7 @@ function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
             availableHeight: availableChildCross,
             baseWidth: contentWidth,
             baseHeight: contentHeight,
+            flexBasis: flexBasis ? "width" : undefined,
           }
         : {
             width: cross,
@@ -627,6 +677,7 @@ function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
             baseWidth: contentWidth,
             baseHeight: contentHeight,
             contentHeight: contentMain,
+            flexBasis: flexBasis ? "height" : undefined,
           },
     );
   const minus = (a: number | undefined, b: number) =>
@@ -661,6 +712,8 @@ function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
       isRow ? child.node.width : child.node.height,
       mainSize,
     );
+    // Like CSS's flex base size, the basis isn't held to the min and max:
+    // `distribute` clamps it, and freezes items that hit their limits
     const basis =
       specified === undefined
         ? mainOf(
@@ -668,14 +721,13 @@ function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
               child,
               undefined,
               stretchedCross,
-              availableChildMain,
+              undefined,
               availableChildCross,
+              false,
+              true,
             ),
           )
-        : Math.max(
-            isRow ? childLimits.minWidth : childLimits.minHeight,
-            Math.min(max, specified),
-          );
+        : Math.max(inset, specified);
     const explicitMin = resolveLength(
       isRow ? child.node.minWidth : child.node.minHeight,
       isRow ? contentWidth : contentHeight,
@@ -713,6 +765,7 @@ function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
     return {
       child,
       basis,
+      inset,
       grow: child.node.grow ?? 0,
       shrink: child.node.shrink ?? 1,
       min,
@@ -927,8 +980,23 @@ function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
       baseWidth: paddingBoxWidth,
       baseHeight: paddingBoxHeight,
     });
-    let x = border + padding.left + margin.left;
-    let y = border + padding.top + margin.top;
+    // Without insets on a side, it goes where it would as the only child,
+    // like CSS: `justify` places it along the direction and `align` across
+    const selfAlign = child.node.alignSelf ?? align;
+    const mainShare = staticShare[node.justify ?? "start"];
+    const crossShare = staticShare[selfAlign];
+    const spareX = width - insetX - frame.width - marginX;
+    const spareY = height - insetY - frame.height - marginY;
+    let x =
+      border +
+      padding.left +
+      margin.left +
+      spareX * (isRow ? mainShare : crossShare);
+    let y =
+      border +
+      padding.top +
+      margin.top +
+      spareY * (isRow ? crossShare : mainShare);
 
     if (left !== undefined) {
       x = border + left + margin.left;
