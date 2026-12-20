@@ -267,7 +267,9 @@ function validatePage(
   }
 }
 
+const PHOTOMETRIC_RGB = 2;
 const PHOTOMETRIC_CMYK = 5;
+const EXTRA_SAMPLES_ASSOCIATED_ALPHA = 1;
 
 /**
  * utif2's toRGBA8 reads `window.UDOC` for CMYK images, which throws in Node.
@@ -319,6 +321,71 @@ function cmykToRGBA8(page: IFD) {
   return rgba;
 }
 
+/**
+ * ExtraSamples 1 is associated alpha: the colors are premultiplied by it, and
+ * utif2's toRGBA8 returns them as they're stored. Jimp's colors are straight,
+ * so un-premultiply the samples of an 8 or 16 bit RGB image before they're
+ * converted. Fully transparent pixels become transparent black. utif2 has
+ * already decoded 16 bit samples to little endian.
+ */
+function unpremultiplyRgb(page: IFD) {
+  const bitsPerSample = getTagValue(page, 258) ?? 1;
+  const samplesPerPixel = getTagValue(page, 277) ?? 1;
+
+  // utif2 reads 32 bit RGB as float, and gamma corrects its alpha too
+  if ((bitsPerSample !== 8 && bitsPerSample !== 16) || samplesPerPixel < 4) {
+    return;
+  }
+
+  const data = page.data;
+  const area = page.width * page.height;
+  const unpremultiply = (color: number, alpha: number, max: number) =>
+    alpha === 0 ? 0 : Math.min(max, Math.round((color * max) / alpha));
+
+  if (bitsPerSample === 8) {
+    // The straight color for every alpha and color, so each sample is a
+    // lookup instead of a division, like libtiff's UaToAa table
+    const straight = new Uint8Array(256 * 256);
+
+    for (let alpha = 0; alpha < 256; alpha++) {
+      for (let color = 0; color < 256; color++) {
+        straight[(alpha << 8) | color] = unpremultiply(color, alpha, 0xff);
+      }
+    }
+
+    for (let i = 0; i < area; i++) {
+      const offset = i * samplesPerPixel;
+      const row = data[offset + 3]! << 8;
+
+      data[offset] = straight[row | data[offset]!]!;
+      data[offset + 1] = straight[row | data[offset + 1]!]!;
+      data[offset + 2] = straight[row | data[offset + 2]!]!;
+    }
+
+    return;
+  }
+
+  for (let i = 0; i < area; i++) {
+    const offset = i * samplesPerPixel * 2;
+    const alpha = data[offset + 6]! | (data[offset + 7]! << 8);
+
+    if (alpha === 0xffff) {
+      continue;
+    }
+
+    for (let c = offset; c < offset + 6; c += 2) {
+      const color = unpremultiply(
+        data[c]! | (data[c + 1]! << 8),
+        alpha,
+        0xffff
+      );
+
+      data[c] = color & 0xff;
+      data[c + 1] = color >> 8;
+    }
+  }
+}
+
 /** The width and height of a page, as decoded by utif2 */
 function getPageSize(page: IFD) {
   if (!page.t256) {
@@ -341,10 +408,17 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
 
   utif.decodeImage(data, page);
 
+  const photometric = getTagValue(page, 262);
+
+  if (
+    photometric === PHOTOMETRIC_RGB &&
+    getTagValue(page, 338) === EXTRA_SAMPLES_ASSOCIATED_ALPHA
+  ) {
+    unpremultiplyRgb(page);
+  }
+
   const rgba =
-    getTagValue(page, 262) === PHOTOMETRIC_CMYK
-      ? cmykToRGBA8(page)
-      : utif.toRGBA8(page);
+    photometric === PHOTOMETRIC_CMYK ? cmykToRGBA8(page) : utif.toRGBA8(page);
 
   return {
     data: Buffer.from(rgba),
