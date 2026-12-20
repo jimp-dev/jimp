@@ -167,6 +167,12 @@ function wrapLine(font: BmFont, text: string, maxWidth: number) {
   let lineLastChar: string | undefined;
 
   words.forEach((word) => {
+    // Spaces where the line wraps are dropped, not left at the start of the
+    // next line
+    if (word === "" && lines.length > 0 && currentLine.length === 0) {
+      return;
+    }
+
     const wordWidth = measureLine(font, word);
 
     // If a word is longer than the allowable width we need to split it across lines.
@@ -196,7 +202,13 @@ function wrapLine(font: BmFont, text: string, maxWidth: number) {
           currentWidth = length;
           currentLastChar = char;
         } else if (length > maxWidth) {
-          lines.push([...currentLine, current]);
+          const line = current ? [...currentLine, current] : currentLine;
+
+          // A character wider than maxWidth doesn't leave an empty line before it
+          if (!isOnlySpaces(line)) {
+            lines.push(line);
+          }
+
           currentLine = [];
           current = char;
           currentWidth = measureLine(font, char);
@@ -236,9 +248,15 @@ function wrapLine(font: BmFont, text: string, maxWidth: number) {
         lines.push(currentLine);
       }
 
-      currentLine = [word];
-      lineWidth = wordWidth;
-      lineLastChar = lastCharacter(word);
+      if (word) {
+        currentLine = [word];
+        lineWidth = wordWidth;
+        lineLastChar = lastCharacter(word);
+      } else {
+        currentLine = [];
+        lineWidth = 0;
+        lineLastChar = undefined;
+      }
     }
   });
 
