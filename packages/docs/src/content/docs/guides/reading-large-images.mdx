@@ -135,21 +135,17 @@ The [`@jimp/wasm-svg`](/jimp/guides/webp/#svg) plugin renders the SVG at the siz
 | `width`, `height`   | the SVG's size  | Render at this width or height, keeping the aspect ratio.                           |
 | `scale`             | `1`             | Render at a multiple of the SVG's size.                                             |
 
-### WebP, AVIF and WASM PNG (`image/webp`, `image/avif`, `image/png`)
+### WASM WebP, AVIF, PNG and JPEG (`image/webp`, `image/avif`, `image/png`, `image/jpeg`)
 
-[`@jimp/wasm-webp`](/jimp/guides/webp/), `@jimp/wasm-avif` and `@jimp/wasm-png` have no size limit unless you set one.
-They read the size from the file's header, so a file that's too large is rejected before the codec runs:
+[`@jimp/wasm-webp`](/jimp/guides/webp/), `@jimp/wasm-avif`, `@jimp/wasm-png` and `@jimp/wasm-jpeg` read the size from the file's header, so a file that's too large is rejected before the codec runs:
 
 | Option              | Default | Description                                         |
 | ------------------- | ------- | --------------------------------------------------- |
-| `maxResolutionInMP` | none    | Largest image, in megapixels, that will be decoded. |
+| `maxResolutionInMP` | `100`   | Largest image, in megapixels, that will be decoded. |
 
 An AVIF can hold several images (a grid and its tiles, a thumbnail); the limit applies to the largest.
-With a limit set, a WebP or AVIF whose size can't be read from its header (such as a WebP without a chunk header) is refused rather than decoded unchecked.
-
-### Other WASM formats
-
-`@jimp/wasm-jpeg` takes no decode options, and Jimp applies no size limit to it.
+A WebP or AVIF whose size can't be read from its header (such as a bare WebP bitstream) is refused when you set a limit, rather than decoded unchecked.
+With the default limit it's decoded, in the codec's 2 GB of memory, and the decoded size is checked.
 
 ## When an image is too large
 
@@ -159,15 +155,16 @@ When an image is over a limit, decoding throws before any pixel memory is alloca
 | ------ | --------------------------------------------------------------------------------- |
 | JPEG   | `maxResolutionInMP limit exceeded by <n>MP`                                       |
 | JPEG   | `maxMemoryUsageInMB limit exceeded by at least <n>MB`                             |
+| WASM JPEG | `JPEG dimensions <w>x<h> exceed the maximum resolution of <n> megapixels set by maxResolutionInMP` |
 | GIF    | `GIF dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`          |
 | GIF frames | `GIF has <count> frames of <w>x<h>, which together exceed the maximum resolution of <n> megapixels. Decode fewer frames with maxFrames, or raise maxResolutionInMP` |
 | TIFF   | `TIFF dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`         |
 | TIFF pages | `TIFF pages together exceed the maximum resolution of <n> megapixels. Decode fewer pages with maxFrames, or raise maxResolutionInMP` |
 | BMP    | `BMP dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`          |
-| PNG    | `PNG dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`          |
+| PNG    | `PNG dimensions <w>x<h> exceed the maximum resolution of <n> megapixels` (`@jimp/wasm-png` adds `set by maxResolutionInMP`) |
 | APNG frames | `APNG has <count> frames of <w>x<h>, which together exceed the maximum resolution of <n> megapixels. Decode fewer frames with maxFrames, or raise maxResolutionInMP` |
-| WebP   | `WebP dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`         |
-| AVIF   | `AVIF dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`         |
+| WebP   | `WebP dimensions <w>x<h> exceed the maximum resolution of <n> megapixels set by maxResolutionInMP` |
+| AVIF   | `AVIF dimensions <w>x<h> exceed the maximum resolution of <n> megapixels set by maxResolutionInMP` |
 | WebP, AVIF | `Couldn't read the WebP's dimensions to check maxResolutionInMP` (or the AVIF's) |
 | ICO    | `ICO dimensions <w>x<h> exceed the maximum resolution of <n> megapixels`          |
 | JPEG 2000 | `JPEG 2000 dimensions <w>x<h> exceed the maximum resolution of <n> megapixels. Use the reduce option to decode it at a lower resolution.` |
@@ -199,9 +196,10 @@ async function readUpload(data: ArrayBuffer) {
 ```
 
 <Aside type="caution" title="Set limits for WebP and AVIF">
-  The WASM WebP and AVIF plugins have no limit by default, so a small crafted
-  file can still use a lot of memory. If you accept untrusted uploads, pass
-  `maxResolutionInMP` for them too. The [image server](/jimp/guides/image-server/)
+  With the default limit, the WASM WebP and AVIF plugins decode files whose
+  size they can't read from the header, so a small crafted file can still use
+  up to 2 GB. If you accept untrusted uploads, pass `maxResolutionInMP` for
+  them to refuse those files. The [image server](/jimp/guides/image-server/)
   sets it for every format that has it.
 </Aside>
 

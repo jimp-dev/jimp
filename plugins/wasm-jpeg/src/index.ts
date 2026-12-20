@@ -4,6 +4,7 @@ import encode, { init as initEncoder } from "@jsquash/jpeg/encode.js";
 import { Format } from "@jimp/types";
 import { z } from "zod";
 
+import { readJpegSize } from "./header.js";
 import { loadWasm } from "./load-wasm.js";
 
 const JpegOptionsSchema = z.object({
@@ -55,6 +56,27 @@ export interface JpegWasm {
   decoder?: WebAssembly.Module;
   /** The compiled `@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm` */
   encoder?: WebAssembly.Module;
+}
+
+export interface DecodeJpegOptions {
+  /**
+   * Largest image, in megapixels, that will be decoded. Larger images are
+   * rejected before any pixel memory is allocated, from the size in the
+   * frame header. Pass `Infinity` for no limit.
+   * @default 100
+   */
+  maxResolutionInMP?: number;
+}
+
+function checkResolution(
+  { width, height }: { width: number; height: number },
+  maxResolutionInMP: number,
+) {
+  if (width * height > maxResolutionInMP * 1_000_000) {
+    throw new Error(
+      `JPEG dimensions ${width}x${height} exceed the maximum resolution of ${maxResolutionInMP} megapixels set by maxResolutionInMP`,
+    );
+  }
 }
 
 export interface JpegFormatOptions {
@@ -142,9 +164,23 @@ export default function jpeg({ wasm }: JpegFormatOptions = {}) {
 
       return Buffer.from(arrayBuffer);
     },
-    decode: async (data) => {
+    decode: async (
+      data,
+      { maxResolutionInMP = 100 }: DecodeJpegOptions = {},
+    ) => {
+      const size = readJpegSize(data);
+
+      // Without a frame header the codec fails too, so it's left to report
+      // the error
+      if (size) {
+        checkResolution(size, maxResolutionInMP);
+      }
+
       await initDecoderOnce(wasm?.decoder);
       const result = await decode(new Uint8Array(data).buffer);
+
+      // Before the pixels are copied out of the wasm heap
+      checkResolution(result, maxResolutionInMP);
 
       return {
         data: Buffer.from(new Uint8Array(result.data.buffer, result.data.byteOffset, result.data.byteLength)),

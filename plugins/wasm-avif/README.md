@@ -26,6 +26,18 @@ const Jimp = createJimp({
 });
 ```
 
+## Decoding options
+
+`maxResolutionInMP` (default `100`) rejects larger images, in megapixels, before decoding them. The size is read from the file's header. Pass `Infinity` for no limit.
+
+An AVIF can hold several images, and the limit applies to the largest. If the size can't be read from the header (there's no `ispe` property), a limit you pass refuses the file. With the default, it's decoded, in the codec's 2 GB of memory, and the decoded size is checked.
+
+```ts
+const image = await Jimp.read("upload.avif", {
+  "image/avif": { maxResolutionInMP: 24 },
+});
+```
+
 ## Bundler Setup
 
 Using this plugin in the browser with Vite 7 or earlier needs some extra config.

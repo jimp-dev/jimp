@@ -114,10 +114,26 @@ export interface WebpWasm {
 export interface DecodeWebpOptions {
   /**
    * Largest image, in megapixels, that will be decoded. Larger images are
-   * rejected before any pixel memory is allocated.
-   * @default Infinity
+   * rejected before any pixel memory is allocated. Pass `Infinity` for no
+   * limit.
+   *
+   * If the size can't be read from the header (a bare VP8L bitstream), a
+   * limit you set rejects the file. With the default, it's decoded and the
+   * decoded size is checked.
+   * @default 100
    */
   maxResolutionInMP?: number;
+}
+
+function checkResolution(
+  { width, height }: { width: number; height: number },
+  maxResolutionInMP: number,
+) {
+  if (width * height > maxResolutionInMP * 1_000_000) {
+    throw new Error(
+      `WebP dimensions ${width}x${height} exceed the maximum resolution of ${maxResolutionInMP} megapixels set by maxResolutionInMP`,
+    );
+  }
 }
 
 export interface WebpFormatOptions {
@@ -222,26 +238,33 @@ export default function webp({ wasm }: WebpFormatOptions = {}) {
 
       return Buffer.from(arrayBuffer);
     },
-    decode: async (data, { maxResolutionInMP }: DecodeWebpOptions = {}) => {
-      const size =
-        maxResolutionInMP === undefined ? undefined : readWebpSize(data);
+    decode: async (data, options: DecodeWebpOptions = {}) => {
+      const maxResolutionInMP = options.maxResolutionInMP ?? 100;
+      const size = readWebpSize(data);
 
       // libwebp decodes some files we can't read the size of, like a bare
-      // VP8L bitstream, so refuse them rather than skip the check
-      if (maxResolutionInMP !== undefined && !size) {
+      // VP8L bitstream. A limit the caller set refuses them rather than skip
+      // the check. With the default, the decoder's heap is capped at 2 GB,
+      // so it decodes them and the decoded size is checked instead.
+      if (
+        !size &&
+        options.maxResolutionInMP !== undefined &&
+        options.maxResolutionInMP !== Infinity
+      ) {
         throw new Error(
           "Couldn't read the WebP's dimensions to check maxResolutionInMP",
         );
       }
 
-      if (size && size.width * size.height > maxResolutionInMP! * 1_000_000) {
-        throw new Error(
-          `WebP dimensions ${size.width}x${size.height} exceed the maximum resolution of ${maxResolutionInMP} megapixels`,
-        );
+      if (size) {
+        checkResolution(size, maxResolutionInMP);
       }
 
       await initDecoderOnce(wasm?.decoder);
       const result = await decode(new Uint8Array(data).buffer);
+
+      // Before the pixels are copied out of the wasm heap
+      checkResolution(result, maxResolutionInMP);
 
       return {
         data: Buffer.from(new Uint8Array(result.data.buffer, result.data.byteOffset, result.data.byteLength)),

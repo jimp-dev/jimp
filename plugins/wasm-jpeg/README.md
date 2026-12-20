@@ -26,6 +26,16 @@ const Jimp = createJimp({
 });
 ```
 
+## Decoding options
+
+`maxResolutionInMP` (default `100`) rejects larger images, in megapixels, before decoding them. The size is read from the file's header. Pass `Infinity` for no limit.
+
+```ts
+const image = await Jimp.read("upload.jpg", {
+  "image/jpeg": { maxResolutionInMP: 24 },
+});
+```
+
 ## Bundler Setup
 
 Using this plugin in the browser with Vite 7 or earlier needs some extra config.

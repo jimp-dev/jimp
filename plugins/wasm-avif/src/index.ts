@@ -43,10 +43,26 @@ export interface AvifWasm {
 export interface DecodeAvifOptions {
   /**
    * Largest image, in megapixels, that will be decoded. Larger images are
-   * rejected before any pixel memory is allocated.
-   * @default Infinity
+   * rejected before any pixel memory is allocated. Pass `Infinity` for no
+   * limit.
+   *
+   * If the size can't be read from the header (there's no `ispe` property),
+   * a limit you set rejects the file. With the default, it's decoded and the
+   * decoded size is checked.
+   * @default 100
    */
   maxResolutionInMP?: number;
+}
+
+function checkResolution(
+  { width, height }: { width: number; height: number },
+  maxResolutionInMP: number,
+) {
+  if (width * height > maxResolutionInMP * 1_000_000) {
+    throw new Error(
+      `AVIF dimensions ${width}x${height} exceed the maximum resolution of ${maxResolutionInMP} megapixels set by maxResolutionInMP`,
+    );
+  }
 }
 
 export interface AvifFormatOptions {
@@ -129,22 +145,26 @@ export default function avif({ wasm }: AvifFormatOptions = {}) {
 
       return Buffer.from(arrayBuffer);
     },
-    decode: async (data, { maxResolutionInMP }: DecodeAvifOptions = {}) => {
-      const size =
-        maxResolutionInMP === undefined ? undefined : readAvifSize(data);
+    decode: async (data, options: DecodeAvifOptions = {}) => {
+      const maxResolutionInMP = options.maxResolutionInMP ?? 100;
+      const size = readAvifSize(data);
 
-      // Without an ispe property the size can't be checked, so refuse the
-      // file rather than skip the check
-      if (maxResolutionInMP !== undefined && !size) {
+      // Without an ispe property the size can't be read. A limit the caller
+      // set refuses the file rather than skip the check. With the default,
+      // the decoder's heap is capped at 2 GB, so it decodes the file and the
+      // decoded size is checked instead.
+      if (
+        !size &&
+        options.maxResolutionInMP !== undefined &&
+        options.maxResolutionInMP !== Infinity
+      ) {
         throw new Error(
           "Couldn't read the AVIF's dimensions to check maxResolutionInMP",
         );
       }
 
-      if (size && size.width * size.height > maxResolutionInMP! * 1_000_000) {
-        throw new Error(
-          `AVIF dimensions ${size.width}x${size.height} exceed the maximum resolution of ${maxResolutionInMP} megapixels`,
-        );
+      if (size) {
+        checkResolution(size, maxResolutionInMP);
       }
 
       await initDecoderOnce(wasm?.decoder);
@@ -153,6 +173,9 @@ export default function avif({ wasm }: AvifFormatOptions = {}) {
       if (!result) {
         throw new Error("Could not decode the AVIF image");
       }
+
+      // Before the pixels are copied out of the wasm heap
+      checkResolution(result, maxResolutionInMP);
 
       return {
         data: Buffer.from(new Uint8Array(result.data.buffer, result.data.byteOffset, result.data.byteLength)),

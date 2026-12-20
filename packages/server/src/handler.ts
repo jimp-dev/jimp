@@ -90,8 +90,9 @@ export const defaultAllowedEdits = [
 ];
 
 /**
- * Formats whose decoders take `maxResolutionInMP`. `@jimp/wasm-jpeg` uses
- * the `image/jpeg` MIME type too, and ignores it.
+ * Formats whose decoders take `maxResolutionInMP`. The WASM plugins use the
+ * same MIME types (`@jimp/wasm-jpeg` and `@jimp/wasm-png` too) and take it
+ * as well.
  */
 const LIMITED_FORMATS = [
   "image/avif",

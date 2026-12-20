@@ -29,4 +29,12 @@ describe("readAvifSize", () => {
       "Couldn't read the AVIF's dimensions to check maxResolutionInMP",
     );
   });
+
+  test("decode leaves files without an ispe to the codec with the default limit", async () => {
+    for (const options of [undefined, { maxResolutionInMP: Infinity }]) {
+      await expect(format.decode(Buffer.alloc(40), options)).rejects.toThrow(
+        "Decoding error",
+      );
+    }
+  });
 });
