@@ -33,6 +33,31 @@ function createBitmap(width: number, height: number, seed: number): Bitmap {
   return { data, width, height };
 }
 
+/**
+ * Set the ExtraSamples of every page of a little endian TIFF, like
+ * encodeFrames writes, whose ExtraSamples values are stored inline
+ */
+function setExtraSamples(data: Buffer, extraSamples: number) {
+  const tiff = Buffer.from(data);
+  let ifd = tiff.readUInt32LE(4);
+
+  while (ifd !== 0) {
+    const count = tiff.readUInt16LE(ifd);
+
+    for (let i = 0; i < count; i++) {
+      const entry = ifd + 2 + i * 12;
+
+      if (tiff.readUInt16LE(entry) === 338) {
+        tiff.writeUInt16LE(extraSamples, entry + 8);
+      }
+    }
+
+    ifd = tiff.readUInt32LE(ifd + 2 + count * 12);
+  }
+
+  return tiff;
+}
+
 describe("TIFF frames", () => {
   test("decodes every page, keeping their sizes", async () => {
     const { frames, loop } = await decodeFixture();
@@ -77,6 +102,41 @@ describe("TIFF frames", () => {
     expect(frames.map(({ bitmap }) => bitmap.width)).toEqual([2, 3]);
   });
 
+  test("un-premultiplies the colors of every page with associated alpha", async () => {
+    // Premultiplied colors, which encodeFrames writes as they are
+    const pages: Bitmap[] = [
+      {
+        width: 2,
+        height: 1,
+        data: Buffer.from([100, 50, 120, 128, 30, 60, 90, 40]),
+      },
+      {
+        width: 1,
+        height: 2,
+        data: Buffer.from([255, 0, 0, 255, 10, 20, 30, 0]),
+      },
+      { width: 1, height: 1, data: Buffer.from([1, 0, 1, 2]) },
+    ];
+    const encoded = setExtraSamples(
+      tiff().encodeFrames(pages.map((bitmap) => ({ bitmap }))),
+      1
+    );
+
+    expect(utif.decode(encoded).map((ifd) => ifd.t338)).toEqual([
+      [1],
+      [1],
+      [1],
+    ]);
+
+    const { frames } = await tiff().decodeFrames(encoded);
+
+    expect(frames.map(({ bitmap }) => bitmap.data.toString("hex"))).toEqual([
+      "c764ef80bfffff28",
+      "ff0000ff00000000",
+      "80008002",
+    ]);
+  });
+
   test("maxResolutionInMP limits all pages together", async () => {
     // The pages are 4, 3 and 2 pixels
     const maxResolutionInMP = 8 / 1_000_000;
@@ -98,6 +158,27 @@ describe("TIFF encodeFrames", () => {
       createBitmap(3, 2, 1),
       createBitmap(1, 1, 2),
       createBitmap(5, 4, 3),
+    ];
+    const encoded = tiff().encodeFrames(pages.map((bitmap) => ({ bitmap })));
+    const { frames } = await tiff().decodeFrames(encoded);
+
+    expect(frames.map(({ bitmap }) => bitmap)).toEqual(pages);
+  });
+
+  // The colors are straight, so they must not be un-premultiplied when
+  // they're read back
+  test("round trips the colors of partly transparent pixels exactly", async () => {
+    const pages: Bitmap[] = [
+      {
+        width: 2,
+        height: 1,
+        data: Buffer.from([0x33, 0x66, 0x99, 0x80, 0xc8, 0x64, 0x20, 0x01]),
+      },
+      {
+        width: 1,
+        height: 2,
+        data: Buffer.from([0x12, 0x34, 0x56, 0x00, 0xff, 0xfe, 0xfd, 0x80]),
+      },
     ];
     const encoded = tiff().encodeFrames(pages.map((bitmap) => ({ bitmap })));
     const { frames } = await tiff().decodeFrames(encoded);

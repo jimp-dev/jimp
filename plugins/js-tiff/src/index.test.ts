@@ -13,38 +13,78 @@ const SHORT = 3;
 const LONG = 4;
 
 /**
- * Build a little endian TIFF with one IFD at offset 8. Entry values are
- * written inline, and `pixels` is placed straight after the IFD.
+ * Build a TIFF with one IFD at offset 8, little endian unless `bigEndian` is
+ * set. Entry values are written inline, and `pixels` is placed straight after
+ * the IFD.
  */
 function createTiff(
   getEntries: (pixelOffset: number) => Entry[],
-  { pixels = [], nextIfd = 0 }: { pixels?: number[]; nextIfd?: number } = {}
+  {
+    pixels = [],
+    nextIfd = 0,
+    bigEndian = false,
+  }: { pixels?: number[]; nextIfd?: number; bigEndian?: boolean } = {}
 ) {
   const count = getEntries(0).length;
   const pixelOffset = 8 + 2 + count * 12 + 4;
   const entries = getEntries(pixelOffset);
   const buffer = Buffer.alloc(pixelOffset + pixels.length);
+  const view = new DataView(buffer.buffer, buffer.byteOffset);
+  const littleEndian = !bigEndian;
 
-  buffer.write("II", 0);
-  buffer.writeUInt16LE(42, 2);
-  buffer.writeUInt32LE(8, 4);
-  buffer.writeUInt16LE(count, 8);
+  buffer.write(bigEndian ? "MM" : "II", 0);
+  view.setUint16(2, 42, littleEndian);
+  view.setUint32(4, 8, littleEndian);
+  view.setUint16(8, count, littleEndian);
   entries.forEach(([tag, type, valueCount, value], i) => {
     const offset = 10 + i * 12;
-    buffer.writeUInt16LE(tag, offset);
-    buffer.writeUInt16LE(type, offset + 2);
-    buffer.writeUInt32LE(valueCount, offset + 4);
-    buffer.writeUInt32LE(value, offset + 8);
+    view.setUint16(offset, tag, littleEndian);
+    view.setUint16(offset + 2, type, littleEndian);
+    view.setUint32(offset + 4, valueCount, littleEndian);
+
+    // A single SHORT sits in the first 2 bytes of the value field
+    if (type === SHORT && valueCount === 1) {
+      view.setUint16(offset + 8, value, littleEndian);
+    } else {
+      view.setUint32(offset + 8, value, littleEndian);
+    }
   });
-  buffer.writeUInt32LE(nextIfd, pixelOffset - 4);
+  view.setUint32(pixelOffset - 4, nextIfd, littleEndian);
   buffer.set(pixels, pixelOffset);
 
   return buffer;
 }
 
 /**
- * Build an uncompressed RGB TIFF, with an alpha sample of the given
- * ExtraSamples type if `alpha` is set. 16 bit samples are little endian.
+ * Compress bytes with TIFF's LZW. Every byte is written as a literal 9 bit
+ * code, which stays valid while the decoder's table fits 9 bit codes, so this
+ * only handles short inputs.
+ */
+function lzwCompress(bytes: number[]) {
+  if (bytes.length > 250) {
+    throw new Error("lzwCompress only handles up to 250 bytes");
+  }
+
+  // ClearCode, the bytes, then EndOfInformation
+  const codes = [256, ...bytes, 257];
+  const out = Buffer.alloc(Math.ceil((codes.length * 9) / 8));
+
+  codes.forEach((code, i) => {
+    for (let bit = 0; bit < 9; bit++) {
+      if (code & (0x100 >> bit)) {
+        const position = i * 9 + bit;
+        out[position >> 3]! |= 0x80 >> (position & 7);
+      }
+    }
+  });
+
+  return [...out];
+}
+
+/**
+ * Build an RGB TIFF, with an alpha sample of the given ExtraSamples type if
+ * `alpha` is set. `pixels` holds the stored, possibly compressed, data. 16 bit
+ * samples are little endian unless `bigEndian` is set.
  */
 function createRgbTiff({
   width,
@@ -55,6 +95,7 @@ function createRgbTiff({
   alpha,
   samplesPerPixel = alpha === undefined ? 3 : 4,
   extra = [],
+  bigEndian = false,
 }: {
   width: number;
   height: number;
@@ -64,6 +105,7 @@ function createRgbTiff({
   alpha?: number;
   samplesPerPixel?: number;
   extra?: Entry[];
+  bigEndian?: boolean;
 }) {
   return createTiff(
     (pixelOffset) => [
@@ -79,7 +121,7 @@ function createRgbTiff({
       ...(alpha === undefined ? [] : ([[338, SHORT, 1, alpha]] as Entry[])),
       ...extra,
     ],
-    { pixels }
+    { pixels, bigEndian }
   );
 }
 
@@ -123,6 +165,11 @@ function createCmykTiff({
 /** Split 16 bit samples into little endian bytes */
 function toUint16LE(samples: number[]) {
   return samples.flatMap((sample) => [sample & 0xff, sample >> 8]);
+}
+
+/** Split 16 bit samples into big endian bytes */
+function toUint16BE(samples: number[]) {
+  return samples.flatMap((sample) => [sample >> 8, sample & 0xff]);
 }
 
 describe("TIFF", () => {
@@ -174,6 +221,22 @@ describe("TIFF", () => {
     expect(decoded.getPixelColor(4, 2)).toBe(0x336699ff);
   });
 
+  // Exported colors are straight, so they must not be un-premultiplied when
+  // they're read back
+  test("round trips the colors of partly transparent pixels exactly", async () => {
+    const bitmap = {
+      width: 4,
+      height: 1,
+      data: Buffer.from([
+        0x33, 0x66, 0x99, 0x80, 0xc8, 0x64, 0x20, 0x01, 0x12, 0x34, 0x56, 0x00,
+        0xff, 0xfe, 0xfd, 0xff,
+      ]),
+    };
+    const decoded = tiff().decode(tiff().encode(bitmap));
+
+    expect(decoded.data.toString("hex")).toBe(bitmap.data.toString("hex"));
+  });
+
   test("decodes an uncompressed RGB TIFF", async () => {
     const image = await jimp.read(
       createRgbTiff({
@@ -223,6 +286,43 @@ describe("TIFF", () => {
 
     expect(image.getPixelColor(0, 0)).toBe(0x4080bf80);
     expect(image.getPixelColor(1, 0)).toBe(0xaa550001);
+  });
+
+  test("un-premultiplies big endian 16 bit samples", async () => {
+    const image = await jimp.read(
+      createRgbTiff({
+        width: 2,
+        height: 1,
+        bitsPerSample: 16,
+        alpha: 1,
+        bigEndian: true,
+        pixels: toUint16BE([
+          0x2000, 0x4000, 0x6000, 0x8000, 0x0100, 0x0080, 0, 0x0180,
+        ]),
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0x4080bf80);
+    expect(image.getPixelColor(1, 0)).toBe(0xaa550001);
+  });
+
+  test("un-premultiplies an LZW compressed TIFF with associated alpha", async () => {
+    const image = await jimp.read(
+      createRgbTiff({
+        width: 4,
+        height: 1,
+        compression: 5,
+        alpha: 1,
+        pixels: lzwCompress([
+          100, 50, 120, 128, 30, 60, 90, 40, 255, 0, 0, 255, 10, 20, 30, 0,
+        ]),
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0xc764ef80);
+    expect(image.getPixelColor(1, 0)).toBe(0xbfffff28);
+    expect(image.getPixelColor(2, 0)).toBe(0xff0000ff);
+    expect(image.getPixelColor(3, 0)).toBe(0x00000000);
   });
 
   test("un-premultiplies an RGB TIFF with another extra sample after the alpha", async () => {
