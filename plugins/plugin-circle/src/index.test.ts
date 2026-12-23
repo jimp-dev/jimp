@@ -87,9 +87,26 @@ describe("Circle", () => {
       color: 0xff000080,
     }).circle({ radius: 4, x: 5, y: 5 });
 
-    // (4, 2) is in the antialiased band, (5, 5) is inside the circle
-    expect(alphaAt(transparent, 4, 2)).toBe(0);
-    expect(alphaAt(halfTransparent, 4, 2)).toBe(107);
+    // (2, 2) is in the antialiased band, (5, 5) is inside the circle
+    expect(alphaAt(transparent, 2, 2)).toBe(0);
+    expect(alphaAt(halfTransparent, 2, 2)).toBe(59);
     expect(alphaAt(halfTransparent, 5, 5)).toBe(128);
   });
+
+  test.each([
+    { width: 8, height: 8, options: {} },
+    { width: 9, height: 6, options: {} },
+    { width: 10, height: 10, options: { x: 5, y: 5, radius: 3 } },
+  ])(
+    "is centered in a $width x $height image with options $options",
+    ({ width, height, options }) => {
+      const image = new Jimp({ width, height, color: 0xff0000ff });
+      const { data } = image.circle(options).bitmap;
+      const alpha = [...data].filter((_, i) => i % 4 === 3);
+
+      expect(alpha).toContain(255);
+      // Turning the image by 180 degrees reverses the order of its pixels
+      expect(alpha).toEqual([...alpha].reverse());
+    },
+  );
 });
