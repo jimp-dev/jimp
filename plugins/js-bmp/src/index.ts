@@ -200,6 +200,7 @@ function decode(data: Buffer, options?: DecodeBmpOptions) {
 export function msBmp() {
   return {
     mime: "image/x-ms-bmp",
+    hasAlpha: false,
     encode,
     decode,
   } satisfies Format<"image/x-ms-bmp">;
@@ -208,6 +209,7 @@ export function msBmp() {
 export default function bmp() {
   return {
     mime: "image/bmp",
+    hasAlpha: false,
     encode,
     decode,
   } satisfies Format<"image/bmp">;

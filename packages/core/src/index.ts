@@ -12,6 +12,8 @@ import {
   cssColorToHex,
   DISPLAY_P3_PROFILE,
   getColorSpace,
+  intToRGBA,
+  rgbaToInt,
   scan,
   scanIterator,
   SRGB,
@@ -574,6 +576,14 @@ export function createJimp<
     image.iccProfile = iccProfile;
   }
 
+  /** A colour drawn over opaque black */
+  function overBlack(color: number) {
+    const { r, g, b, a } = intToRGBA(color);
+    const over = (value: number) => Math.round((value * a) / 255);
+
+    return rgbaToInt(over(r), over(g), over(b), 255);
+  }
+
   /**
    * The pixels to encode an image with: composited over its background for
    * formats without alpha, and converted to sRGB unless the image's ICC
@@ -590,7 +600,13 @@ export function createJimp<
       const background = new CustomJimp({
         width: bitmap.width,
         height: bitmap.height,
-        color: image.background,
+        // A format that can't store alpha drops it, so what's left of it has to
+        // be drawn into the colours. Black is what a canvas uses for this too.
+        // GIF and TIFF don't set `hasAlpha`, but do store transparency.
+        color:
+          format.hasAlpha === false
+            ? overBlack(cssColorToHex(image.background || 0))
+            : image.background,
       });
       // The background is a pixel value in the image's colour space too
       background.iccProfile = image.iccProfile;

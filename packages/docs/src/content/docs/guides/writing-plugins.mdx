@@ -275,7 +275,7 @@ createJimp({ formats: [png, jpeg] }); // not png(), jpeg()
 | `detect`   | `(data: Buffer) => boolean`                                 | Optional. Return `true` if `data` is in this format. Only needed for formats `file-type` can't recognize; see [below](#detecting-the-format). |
 | `encode`   | `(bitmap: Bitmap, options?) => Buffer \| Promise<Buffer>`   | Turn RGBA pixels into file bytes. Receives the options passed to `getBuffer`, `getBase64` or `write`.                                |
 | `decode`   | `(data: Buffer, options?) => Bitmap \| Promise<Bitmap>`     | Turn file bytes into RGBA pixels. Receives this format's entry from the [decode options](/jimp/guides/reading-large-images/).         |
-| `hasAlpha` | `boolean`                                                   | Set to `true` if the format stores transparency. Otherwise Jimp flattens the image onto `image.background` before calling `encode`. |
+| `hasAlpha` | `boolean`                                                   | Set to `true` if the format stores transparency, or `false` if it can't. Unless it's `true`, Jimp flattens the image onto `image.background` before calling `encode`. With `false`, the pixels `encode` gets are always opaque. |
 | `decodeFrames` | `(data: Buffer, options?, { maxFrames? }) => DecodedFrames \| Promise<DecodedFrames>` | Optional. Decode every frame or page, for [`Jimp.readFrames`](/jimp/methods/read-frames/); see [Animated formats](#animated-and-multi-page-formats). |
 | `encodeFrames` | `(frames: BitmapFrame[], options?) => Buffer \| Promise<Buffer>` | Optional. Encode several frames, for [`Jimp.encodeFrames`](/jimp/methods/encode-frames/) and [`Jimp.writeFrames`](/jimp/methods/write-frames/). |
 
