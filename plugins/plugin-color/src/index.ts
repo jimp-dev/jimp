@@ -1362,9 +1362,9 @@ export const methods = {
         bSum = 255;
       }
 
-      newData[idx + 0] = rSum;
-      newData[idx + 1] = gSum;
-      newData[idx + 2] = bSum;
+      newData[idx + 0] = Math.round(rSum);
+      newData[idx + 1] = Math.round(gSum);
+      newData[idx + 2] = Math.round(bSum);
     });
 
     image.bitmap.data = newData;
@@ -1433,10 +1433,10 @@ export const methods = {
 
       const value = applyKernel(source, kernel, xx, yx);
 
-      image.bitmap.data[idx] = value[0]!;
-      image.bitmap.data[idx + 1] = value[1]!;
-      image.bitmap.data[idx + 2] = value[2]!;
-      image.bitmap.data[idx + 3] = value[3]!;
+      image.bitmap.data[idx] = Math.round(value[0]!);
+      image.bitmap.data[idx + 1] = Math.round(value[1]!);
+      image.bitmap.data[idx + 2] = Math.round(value[2]!);
+      image.bitmap.data[idx + 3] = Math.round(value[3]!);
     });
 
     return image;
@@ -1525,12 +1525,16 @@ export const methods = {
     scan(source, x, y, w, h, (xx, yx, idx) => {
       const value = applyKernel(source, kernel, xx, yx);
 
-      image.bitmap.data[idx] = limit255(value[0]! / divisor + bias);
-      image.bitmap.data[idx + 1] = limit255(value[1]! / divisor + bias);
-      image.bitmap.data[idx + 2] = limit255(value[2]! / divisor + bias);
+      image.bitmap.data[idx] = Math.round(limit255(value[0]! / divisor + bias));
+      image.bitmap.data[idx + 1] = Math.round(
+        limit255(value[1]! / divisor + bias),
+      );
+      image.bitmap.data[idx + 2] = Math.round(
+        limit255(value[2]! / divisor + bias),
+      );
 
       if (!preserveAlpha) {
-        image.bitmap.data[idx + 3] = limit255(value[3]! / divisor);
+        image.bitmap.data[idx + 3] = Math.round(limit255(value[3]! / divisor));
       }
     });
 
