@@ -11,6 +11,7 @@ import {
   JimpInstance,
   RawImageData,
   ResizeStrategy,
+  type ReadUrlOptions,
   type VectorFont,
 } from "./index.js";
 
@@ -400,6 +401,22 @@ describe("format options are still checked", () => {
     Jimp.read("image.jpg", {});
     // @ts-expect-error exifRotate is a boolean
     Jimp.read("image.jpg", { exifRotate: "no" });
+    Jimp.read("https://example.com/image.jpg", {
+      maxBytes: 1_000_000,
+      timeout: 10_000,
+      "image/jpeg": { maxMemoryUsageInMB: 1024 },
+    });
+    Jimp.readFrames("https://example.com/image.gif", {
+      maxBytes: 1_000_000,
+      timeout: 10_000,
+      maxFrames: 1,
+    });
+    // @ts-expect-error fromBuffer doesn't download anything to limit
+    Jimp.fromBuffer(buffer, { maxBytes: 1_000_000 });
+    expectTypeOf<ReadUrlOptions>().toEqualTypeOf<{
+      maxBytes?: number;
+      timeout?: number;
+    }>();
     Jimp.read("image.jpg", {
       exifRotate: false,
       // @ts-expect-error each format's options are checked

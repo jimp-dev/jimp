@@ -95,8 +95,20 @@ const unregisteredMime = new Mime({
 /** Strings that are fetched rather than read from the file system */
 const URL_PATTERN = /^(https?|data|blob):/i;
 
+/**
+ * The default `maxBytes`: more than an uncompressed 8-bit RGBA image at the
+ * decoders' default limit of 100 megapixels, which takes 400 MB
+ */
+const DEFAULT_MAX_BYTES = 512 * 1024 * 1024;
+
+/** The longest delay timers take. They fire at once for a longer one. */
+const MAX_TIMEOUT = 2 ** 31 - 1;
+
 /** Read a file path or fetch a URL. Other input is returned as is. */
-async function loadInput(url: string | ImageInput): Promise<ImageInput> {
+async function loadInput(
+  url: string | ImageInput,
+  options?: ReadUrlOptions
+): Promise<ImageInput> {
   if (typeof url !== "string") {
     return url;
   }
@@ -105,27 +117,126 @@ async function loadInput(url: string | ImageInput): Promise<ImageInput> {
     return readFile(url);
   }
 
+  // It can be null in JavaScript
+  return fetchInput(url, options ?? {});
+}
+
+/** Fetch a URL, within the limits of `ReadUrlOptions` */
+async function fetchInput(
+  url: string,
+  { maxBytes = DEFAULT_MAX_BYTES, timeout }: ReadUrlOptions
+) {
+  if (!(maxBytes > 0)) {
+    throw new Error("maxBytes must be more than 0");
+  }
+
+  if (
+    timeout !== undefined &&
+    !(Number.isInteger(timeout) && timeout > 0 && timeout <= MAX_TIMEOUT)
+  ) {
+    throw new Error(
+      `timeout must be a whole number of milliseconds from 1 to ${MAX_TIMEOUT}`
+    );
+  }
+
+  // It covers the body too, so a server can't keep the download open
+  const signal =
+    timeout === undefined ? undefined : AbortSignal.timeout(timeout);
+  // A data URL can be as long as the image
+  const name = url.length > 200 ? `${url.slice(0, 200)}...` : url;
+  const timeoutMessage = `Fetching ${name} took longer than the ${timeout} ms set by timeout`;
   let response: Response;
 
   try {
-    response = await fetch(url);
+    response = await fetch(url, { signal });
   } catch {
-    throw new Error(`Could not load Buffer from URL: ${url}`);
+    throw new Error(
+      signal?.aborted
+        ? timeoutMessage
+        : `Could not load Buffer from URL: ${url}`
+    );
   }
 
   if (!response.ok) {
     throw new Error(`HTTP Status ${response.status} for url ${url}`);
   }
 
-  let data: ArrayBuffer;
+  let data: Buffer | undefined;
 
   try {
-    data = await response.arrayBuffer();
+    data = await readBody(response, maxBytes);
   } catch {
-    throw new Error(`Could not load Buffer from ${url}`);
+    throw new Error(
+      signal?.aborted ? timeoutMessage : `Could not load Buffer from ${url}`
+    );
   }
 
-  return bufferFromArrayBuffer(data);
+  if (!data) {
+    throw new Error(
+      `The file at ${name} is over the limit of ${maxBytes} bytes set by maxBytes`
+    );
+  }
+
+  return data;
+}
+
+/**
+ * Read the body of a response. Stops the download and returns undefined if
+ * it's over `maxBytes`.
+ */
+async function readBody(response: Response, maxBytes: number) {
+  const { body } = response;
+
+  // Only a hint: it can be missing, and it's the size before decompression
+  if (Number(response.headers?.get("Content-Length")) > maxBytes) {
+    void cancel(body);
+    return undefined;
+  }
+
+  // The body of a fetch polyfill can be missing or a Node.js stream
+  if (typeof body?.getReader !== "function") {
+    const data = await response.arrayBuffer();
+
+    return data.byteLength > maxBytes ? undefined : bufferFromArrayBuffer(data);
+  }
+
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+
+  for (;;) {
+    const { done, value } = await reader.read();
+
+    if (done) break;
+
+    size += value.byteLength;
+
+    if (size > maxBytes) {
+      void cancel(reader);
+      return undefined;
+    }
+
+    chunks.push(value);
+  }
+
+  const data = Buffer.alloc(size);
+  let offset = 0;
+
+  for (const chunk of chunks) {
+    data.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return data;
+}
+
+/** Stop a download. Not awaited, so it can't hide or delay the limit's error. */
+async function cancel(stream: { cancel?: () => unknown } | null) {
+  try {
+    await stream?.cancel?.();
+  } catch {
+    // There's nothing left to stop
+  }
 }
 
 async function detectFileTypeFromBuffer(buffer: Buffer | ArrayBuffer) {
@@ -381,10 +492,25 @@ export interface ReadOptions {
    */
   exifRotate?: boolean;
 }
+/** Options for `Jimp.read` and `Jimp.readFrames` when they fetch a URL */
+export interface ReadUrlOptions {
+  /**
+   * The largest file to download, in bytes. The download stops as soon as
+   * it's over the limit, unless `fetch` is a polyfill without web streams.
+   * @default 536870912 (512 MB)
+   */
+  maxBytes?: number;
+  /**
+   * How long the whole download can take, in milliseconds. Jimp sets no
+   * limit by default.
+   */
+  timeout?: number;
+}
+
 /**
  * The options `Jimp.read` and `Jimp.fromBuffer` take: `ReadOptions` and each
- * format's decode options under its MIME type. Takes the result of
- * `CreateMimeTypeToDecodeOptions`.
+ * format's decode options under its MIME type. `Jimp.read` takes
+ * `ReadUrlOptions` too. Takes the result of `CreateMimeTypeToDecodeOptions`.
  */
 export type CreateReadOptions<MimeTypeToDecodeOptions> = ReadOptions &
   Partial<UnionToIntersection<MimeTypeToDecodeOptions>>;
@@ -401,6 +527,7 @@ export interface ReadFramesOptions extends ReadOptions {
 /**
  * The options `Jimp.readFrames` and `Jimp.fromBufferFrames` take:
  * `ReadFramesOptions` and each format's decode options under its MIME type.
+ * `Jimp.readFrames` takes `ReadUrlOptions` too.
  */
 export type CreateReadFramesOptions<MimeTypeToDecodeOptions> =
   ReadFramesOptions & Partial<UnionToIntersection<MimeTypeToDecodeOptions>>;
@@ -751,14 +878,15 @@ export function createJimp<
      * });
      * ```
      * @param url the URL, path or data to read
-     * @param options `exifRotate` and each format's decode options, keyed by
-     * MIME type. See `ReadOptions`.
+     * @param options `exifRotate`, `maxBytes` and `timeout` for URLs, and each
+     * format's decode options, keyed by MIME type. See `ReadOptions` and
+     * `ReadUrlOptions`.
      */
     static async read(
       url: string | ImageInput,
-      options?: JimpReadOptions
+      options?: JimpReadOptions & ReadUrlOptions
     ): Promise<Instance> {
-      return this.fromBuffer(await loadInput(url), options);
+      return this.fromBuffer(await loadInput(url, options), options);
     }
 
     /**
@@ -789,14 +917,14 @@ export function createJimp<
      * const start = await Jimp.readFrames("animation.gif", { maxFrames: 10 });
      * ```
      * @param url the URL, path or data to read
-     * @param options `maxFrames`, `exifRotate` and each format's decode
-     * options, keyed by MIME type
+     * @param options `maxFrames`, `exifRotate`, `maxBytes` and `timeout` for
+     * URLs, and each format's decode options, keyed by MIME type
      */
     static async readFrames(
       url: string | ImageInput,
-      options?: JimpReadFramesOptions
+      options?: JimpReadFramesOptions & ReadUrlOptions
     ): Promise<JimpFrames<Instance>> {
-      return this.fromBufferFrames(await loadInput(url), options);
+      return this.fromBufferFrames(await loadInput(url, options), options);
     }
 
     /**
