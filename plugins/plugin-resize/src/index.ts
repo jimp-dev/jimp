@@ -17,6 +17,7 @@ interface ResizeClass {
     targetHeight: number,
     blendAlpha: boolean,
     interpolationPass: boolean,
+    premultiplied: boolean,
     resizeCallback: (buffer: ArrayLike<number>) => void
   ): ResizeClass;
   resize(buffer: ArrayLike<number>): void;
@@ -226,6 +227,7 @@ export const methods = {
         h,
         true,
         true,
+        premultiply,
         (buffer: ArrayLike<number>) => {
           image.bitmap.data = premultiply
             ? unpremultiplyAlpha(buffer)
