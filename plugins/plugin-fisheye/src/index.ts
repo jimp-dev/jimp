@@ -27,11 +27,12 @@ export const methods = {
     const { width, height } = source.bitmap;
 
     source.scan((x, y) => {
-      const hx = x / width;
-      const hy = y / height;
+      // Measure from the middle of the pixel, so the lens is centered
+      const hx = (x + 0.5) / width;
+      const hy = (y + 0.5) / height;
       const rActual = Math.sqrt(Math.pow(hx - 0.5, 2) + Math.pow(hy - 0.5, 2));
 
-      // The center pixel has no direction, it's set below
+      // The center pixel has no direction, and keeps its color
       if (rActual === 0) {
         return;
       }
@@ -39,19 +40,12 @@ export const methods = {
       const rn = 2 * Math.pow(rActual, radius);
       const cosA = (hx - 0.5) / rActual;
       const sinA = (hy - 0.5) / rActual;
-      const newX = Math.round((rn * cosA + 0.5) * width);
-      const newY = Math.round((rn * sinA + 0.5) * height);
+      const newX = Math.round((rn * cosA + 0.5) * width - 0.5);
+      const newY = Math.round((rn * sinA + 0.5) * height - 0.5);
       const color = source.getPixelColor(newX, newY);
 
       image.setPixelColor(color, x, y);
     });
-
-    /* Set center pixel color, otherwise it will be transparent */
-    image.setPixelColor(
-      source.getPixelColor(width / 2, height / 2),
-      width / 2,
-      height / 2,
-    );
 
     return image;
   },
