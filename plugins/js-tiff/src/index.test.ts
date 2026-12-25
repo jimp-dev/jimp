@@ -172,6 +172,72 @@ function toUint16BE(samples: number[]) {
   return samples.flatMap((sample) => [sample >> 8, sample & 0xff]);
 }
 
+/** An 8x8 grayscale JPEG, black on the left half and white on the right */
+const GRAY_JPEG = [
+  ...Buffer.from(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB" +
+      "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAAIAAgBAREA" +
+      "/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABgQAAIDAAAAAAAAAAAAAAAAAAAKSYjI/9oA" +
+      "CAEBAAA/ADRjlFpNrg//2Q==",
+    "base64"
+  ),
+];
+
+/**
+ * Build a JPEG compressed grayscale TIFF from copies of GRAY_JPEG: one strip
+ * under another, or with `tiled`, one tile next to another.
+ */
+function createGrayJpegTiff({
+  photometric = 1,
+  count = 1,
+  tiled = false,
+}: { photometric?: number; count?: number; tiled?: boolean } = {}) {
+  const tableSize = count * 4;
+  const getEntries = (pixelOffset: number): Entry[] => {
+    // A single LONG is stored in the entry instead of in a table
+    const offsets = count === 1 ? pixelOffset + 8 : pixelOffset;
+    const byteCounts = count === 1 ? GRAY_JPEG.length : pixelOffset + tableSize;
+
+    return [
+      [256, LONG, 1, tiled ? 8 * count : 8],
+      [257, LONG, 1, tiled ? 8 : 8 * count],
+      [258, SHORT, 1, 8],
+      [259, SHORT, 1, 7],
+      [262, SHORT, 1, photometric],
+      ...(tiled ? [] : ([[273, LONG, count, offsets]] as Entry[])),
+      [277, SHORT, 1, 1],
+      ...((tiled
+        ? [
+            [322, LONG, 1, 8],
+            [323, LONG, 1, 8],
+            [324, LONG, count, offsets],
+            [325, LONG, count, byteCounts],
+          ]
+        : [
+            [278, LONG, 1, 8],
+            [279, LONG, count, byteCounts],
+          ]) as Entry[]),
+    ];
+  };
+  const pixelOffset = 8 + 2 + getEntries(0).length * 12 + 4;
+  const tables = Buffer.alloc(tableSize * 2);
+
+  for (let i = 0; i < count; i++) {
+    tables.writeUInt32LE(
+      pixelOffset + tables.length + i * GRAY_JPEG.length,
+      i * 4
+    );
+    tables.writeUInt32LE(GRAY_JPEG.length, tableSize + i * 4);
+  }
+
+  return createTiff(getEntries, {
+    pixels: [
+      ...tables,
+      ...Array.from({ length: count }, () => GRAY_JPEG).flat(),
+    ],
+  });
+}
+
 describe("TIFF", () => {
   test("load TIFF", async () => {
     const image = await jimp.read(getTestImagePath("rgb.tiff"));
@@ -409,6 +475,38 @@ describe("TIFF", () => {
       expect(image.getPixelColor(0, 0)).toBe(0x64321980);
     }
   );
+
+  test.each([
+    ["BlackIsZero", 1, 0x000000ff, 0xffffffff],
+    ["WhiteIsZero", 0, 0xffffffff, 0x000000ff],
+  ])(
+    "decodes a %s grayscale TIFF with JPEG compression",
+    async (_, photometric, left, right) => {
+      const image = await jimp.read(createGrayJpegTiff({ photometric }));
+
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          expect(image.getPixelColor(x, y)).toBe(x < 4 ? left : right);
+        }
+      }
+    }
+  );
+
+  test.each([
+    ["strips", false],
+    ["tiles", true],
+  ])("decodes a grayscale TIFF with JPEG compressed %s", async (_, tiled) => {
+    const image = await jimp.read(createGrayJpegTiff({ count: 2, tiled }));
+
+    expect(image.width).toBe(tiled ? 16 : 8);
+    expect(image.height).toBe(tiled ? 8 : 16);
+
+    image.scan((x, y) => {
+      expect(image.getPixelColor(x, y)).toBe(
+        x % 8 < 4 ? 0x000000ff : 0xffffffff
+      );
+    });
+  });
 
   // Expected colors match `magick x.tiff -colorspace sRGB rgba:-`
   test("decodes an 8 bit CMYK TIFF", async () => {
