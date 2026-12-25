@@ -878,6 +878,8 @@ function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
     let start = 0;
     let between = gap;
 
+    // Like CSS, the `space-` values only share out spare space. Children that
+    // overflow go at the start, so only their end is cut off.
     switch (node.justify ?? "start") {
       case "end":
         start = free;
@@ -894,16 +896,12 @@ function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
         if (free > 0) {
           between += free / count;
           start = free / count / 2;
-        } else {
-          start = free / 2;
         }
         break;
       case "space-evenly":
         if (free > 0) {
           between += free / (count + 1);
           start = free / (count + 1);
-        } else {
-          start = free / 2;
         }
         break;
       default:
