@@ -902,6 +902,69 @@ describe("aspectRatio", () => {
     ]);
   });
 
+  describe("when space is short", () => {
+    /** The sizes of `node` and a sibling that takes the rest of 200x100 */
+    const sizes = async (
+      direction: "row" | "column",
+      node: LayoutNode,
+      align: "start" | "stretch" = "start",
+    ) => {
+      const result = await layout(
+        block({
+          direction,
+          align,
+          children: [node, block({ width: 400, height: 400 })],
+        }),
+        { width: 200, height: 100 },
+      );
+
+      return result.children.map(({ width, height }) => [width, height]);
+    };
+
+    test("a box with a height keeps its width in a row", async () => {
+      const square = block({ height: 90, aspectRatio: 1 });
+
+      expect((await sizes("row", square))[0]).toStrictEqual([90, 90]);
+      // also inside another box
+      expect(
+        (await sizes("row", block({ children: [square] })))[0],
+      ).toStrictEqual([90, 90]);
+    });
+
+    test("a stretched box keeps its width in a row", async () => {
+      expect(
+        await sizes("row", block({ aspectRatio: 1 }), "stretch"),
+      ).toStrictEqual([
+        [100, 100],
+        [100, 400],
+      ]);
+    });
+
+    test("a box keeps its height in a column", async () => {
+      expect(
+        await sizes("column", block({ width: 60, aspectRatio: 1 })),
+      ).toStrictEqual([
+        [60, 60],
+        [400, 40],
+      ]);
+      expect(
+        (await sizes("column", block({ aspectRatio: 4 }), "stretch"))[0],
+      ).toStrictEqual([200, 50]);
+    });
+
+    test.each([{ minWidth: 0 }, { overflow: "hidden" as const }])(
+      "a box with %o can still shrink",
+      async (props) => {
+        // The two shrink by 290 in proportion to 90 and 400: 90 * 200 / 490
+        expect(
+          (
+            await sizes("row", block({ height: 90, aspectRatio: 1, ...props }))
+          )[0],
+        ).toStrictEqual([37, 90]);
+      },
+    );
+  });
+
   test("throws for a ratio that isn't positive", async () => {
     await expect(
       layout(block({ aspectRatio: 0 }), { width: 10, height: 10 }),
