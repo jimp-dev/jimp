@@ -162,6 +162,84 @@ function createCmykTiff({
   );
 }
 
+/**
+ * Build a TIFF with PlanarConfiguration 2, where each strip or tile holds one
+ * sample of its pixels. `chunks` are the strips or tiles of the first sample,
+ * then those of the second and so on.
+ */
+function createPlanarTiff({
+  width,
+  height,
+  chunks,
+  samplesPerPixel,
+  bitsPerSample = 8,
+  compression = 1,
+  photometric = 2,
+  extraSample,
+  rowsPerStrip = height,
+  tileSize,
+  bigEndian = false,
+}: {
+  width: number;
+  height: number;
+  chunks: number[][];
+  samplesPerPixel: number;
+  bitsPerSample?: number;
+  compression?: number;
+  photometric?: number;
+  extraSample?: number;
+  rowsPerStrip?: number;
+  tileSize?: number;
+  bigEndian?: boolean;
+}) {
+  const tableSize = chunks.length * 4;
+  const getPixels = (pixelOffset: number) => {
+    // The offsets of the chunks, then their byte counts, then the chunks
+    const tables = Buffer.alloc(tableSize * 2);
+    const write = (value: number, offset: number) =>
+      bigEndian
+        ? tables.writeUInt32BE(value, offset)
+        : tables.writeUInt32LE(value, offset);
+    let chunkOffset = pixelOffset + tables.length;
+
+    chunks.forEach((chunk, i) => {
+      write(chunkOffset, i * 4);
+      write(chunk.length, tableSize + i * 4);
+      chunkOffset += chunk.length;
+    });
+
+    return [...tables, ...chunks.flat()];
+  };
+  const getEntries = (pixelOffset: number): Entry[] => [
+    [256, LONG, 1, width],
+    [257, LONG, 1, height],
+    [258, SHORT, 1, bitsPerSample],
+    [259, SHORT, 1, compression],
+    [262, SHORT, 1, photometric],
+    ...(tileSize
+      ? []
+      : ([
+          [273, LONG, chunks.length, pixelOffset],
+          [278, LONG, 1, rowsPerStrip],
+          [279, LONG, chunks.length, pixelOffset + tableSize],
+        ] as Entry[])),
+    [277, SHORT, 1, samplesPerPixel],
+    [284, SHORT, 1, 2],
+    ...(tileSize
+      ? ([
+          [322, LONG, 1, tileSize],
+          [323, LONG, 1, tileSize],
+          [324, LONG, chunks.length, pixelOffset],
+          [325, LONG, chunks.length, pixelOffset + tableSize],
+        ] as Entry[])
+      : []),
+    ...(extraSample ? ([[338, SHORT, 1, extraSample]] as Entry[]) : []),
+  ];
+  const pixelOffset = 8 + 2 + getEntries(0).length * 12 + 4;
+
+  return createTiff(getEntries, { pixels: getPixels(pixelOffset), bigEndian });
+}
+
 /** Split 16 bit samples into little endian bytes */
 function toUint16LE(samples: number[]) {
   return samples.flatMap((sample) => [sample & 0xff, sample >> 8]);
@@ -407,6 +485,132 @@ describe("TIFF", () => {
       );
 
       expect(image.getPixelColor(0, 0)).toBe(0x64321980);
+    }
+  );
+
+  test("decodes a planar RGB TIFF", async () => {
+    const image = await jimp.read(
+      createPlanarTiff({
+        width: 2,
+        height: 2,
+        samplesPerPixel: 3,
+        chunks: [
+          [0xff, 0, 0, 0x10],
+          [0, 0xff, 0, 0x20],
+          [0, 0, 0xff, 0x30],
+        ],
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+    expect(image.getPixelColor(1, 0)).toBe(0x00ff00ff);
+    expect(image.getPixelColor(0, 1)).toBe(0x0000ffff);
+    expect(image.getPixelColor(1, 1)).toBe(0x102030ff);
+  });
+
+  test("decodes a planar TIFF with many LZW compressed strips per plane", async () => {
+    const image = await jimp.read(
+      createPlanarTiff({
+        width: 2,
+        height: 2,
+        samplesPerPixel: 3,
+        compression: 5,
+        rowsPerStrip: 1,
+        chunks: [
+          [0xff, 0],
+          [0, 0x10],
+          [0, 0xff],
+          [0, 0x20],
+          [0, 0],
+          [0xff, 0x30],
+        ].map((strip) => [...lzwCompress(strip)]),
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+    expect(image.getPixelColor(1, 0)).toBe(0x00ff00ff);
+    expect(image.getPixelColor(0, 1)).toBe(0x0000ffff);
+    expect(image.getPixelColor(1, 1)).toBe(0x102030ff);
+  });
+
+  test("decodes a tiled planar TIFF", async () => {
+    const image = await jimp.read(
+      createPlanarTiff({
+        width: 17,
+        height: 1,
+        samplesPerPixel: 3,
+        tileSize: 16,
+        chunks: [0x10, 0x40, 0x20, 0x50, 0x30, 0x60].map((value) =>
+          new Array<number>(16 * 16).fill(value)
+        ),
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0x102030ff);
+    expect(image.getPixelColor(15, 0)).toBe(0x102030ff);
+    expect(image.getPixelColor(16, 0)).toBe(0x405060ff);
+  });
+
+  test("decodes a big endian 16 bit planar TIFF with associated alpha", async () => {
+    const image = await jimp.read(
+      createPlanarTiff({
+        width: 2,
+        height: 1,
+        samplesPerPixel: 4,
+        bitsPerSample: 16,
+        extraSample: 1,
+        bigEndian: true,
+        chunks: [
+          [0x20, 0, 0x11, 0],
+          [0x30, 0, 0x22, 0],
+          [0x40, 0, 0x33, 0],
+          [0x80, 0, 0xff, 0xff],
+        ],
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0x40608080);
+    expect(image.getPixelColor(1, 0)).toBe(0x112233ff);
+  });
+
+  test("decodes a planar CMYK TIFF", async () => {
+    const image = await jimp.read(
+      createPlanarTiff({
+        width: 2,
+        height: 1,
+        samplesPerPixel: 4,
+        photometric: 5,
+        chunks: [
+          [0, 0xff],
+          [0xff, 0],
+          [0xff, 0],
+          [0, 0],
+        ],
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+    expect(image.getPixelColor(1, 0)).toBe(0x00ffffff);
+  });
+
+  test.each([
+    ["bits per sample", { bitsPerSample: 4 }, /planar TIFF bits per sample 4/],
+    ["compression", { compression: 7 }, /JPEG compressed planar TIFFs/],
+    ["strip count", { chunks: [[0], [0]] }, /can't be split into 3 planes/],
+  ])(
+    "rejects a planar TIFF with an unsupported %s",
+    async (_, options, error) => {
+      await expect(
+        jimp.read(
+          createPlanarTiff({
+            width: 1,
+            height: 1,
+            samplesPerPixel: 3,
+            chunks: [[0], [0], [0]],
+            ...options,
+          })
+        )
+      ).rejects.toThrow(error);
     }
   );
 
