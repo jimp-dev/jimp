@@ -492,3 +492,27 @@ export function parseColorFunction(css: string) {
     alpha: alpha === undefined ? 1 : parseChannel(alpha, css),
   };
 }
+
+const COLOR_WITH_ALPHA =
+  /^(rgb|hsl|hsv)a?\(\s*((?:[^\s,/()]+(?:\s*,\s*|\s+)){2}[^\s,/()]+)(?:\s*[,/]\s*|\s+)([^\s,/()]+)\s*\)$/i;
+
+/**
+ * Splits the alpha off an `rgb()`, `hsl()` or `hsv()` color. CSS allows it
+ * under either name (`rgb` or `rgba`), after a slash or a comma, and as a
+ * percentage, but tinycolor2 only reads it in `rgba(r, g, b, a)` with `a`
+ * from 0 to 1.
+ */
+export function splitAlpha(css: string) {
+  const match = COLOR_WITH_ALPHA.exec(css.trim());
+
+  if (!match) {
+    return { color: css };
+  }
+
+  const [, name, channels, alpha] = match;
+
+  return {
+    color: `${name}(${channels})`,
+    alpha: parseChannel(alpha!, css),
+  };
+}
