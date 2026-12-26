@@ -1,3 +1,54 @@
+# v2.3.1 (Sun Dec 13 2026)
+
+:tada: This release contains work from new contributors! :tada:
+
+Thanks for all your work!
+
+:heart: Mohamed Bedr ([@slaymed](https://github.com/slaymed))
+
+:heart: null[@oomerevren](https://github.com/oomerevren)
+
+:heart: null[@oomerevren-beep](https://github.com/oomerevren-beep)
+
+:heart: Muhammad Rafay Ali ([@RafuCyberSec](https://github.com/RafuCyberSec))
+
+:heart: Metin ([@m3tinbekar](https://github.com/m3tinbekar))
+
+#### 🐛 Bug Fix
+
+- chore(deps): bump cross-spawn from 7.0.6 to 7.1.2 [#1578](https://github.com/jimp-dev/jimp/pull/1578) ([@dependabot[bot]](https://github.com/dependabot[bot]))
+- `@jimp/config-typescript`, `@jimp/core`, `@jimp/diff`, `@jimp/image-q`, `jimp`, `@jimp/pngjs`, `@jimp/js-bmp`, `@jimp/plugin-border`, `@jimp/plugin-draw`, `@jimp/plugin-print`, `@jimp/plugin-quantize`
+  - Cut the install size in half [#1583](https://github.com/jimp-dev/jimp/pull/1583) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/core`, `jimp`
+  - Read an animation's ICC profile once in fromBufferFrames [#1582](https://github.com/jimp-dev/jimp/pull/1582) ([@Shrusti-pk](https://github.com/Shrusti-pk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/js-tiff`
+  - Mark the alpha of single-image TIFFs as unassociated [#1585](https://github.com/jimp-dev/jimp/pull/1585) ([@slaymed](https://github.com/slaymed))
+- `@jimp/plugin-circle`
+  - fix(plugin-circle): scale existing alpha at the antialiased edge [#1584](https://github.com/jimp-dev/jimp/pull/1584) ([@RafuCyberSec](https://github.com/RafuCyberSec))
+- `@jimp/docs`, `@jimp/pngjs`, `@jimp/js-png`
+  - Count an APNG's frames together against maxResolutionInMP [#1580](https://github.com/jimp-dev/jimp/pull/1580) ([@Shrusti-pk](https://github.com/Shrusti-pk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/jpeg-js`
+  - Stop empty progressive scans spinning over the frame in decodeScan [#1579](https://github.com/jimp-dev/jimp/pull/1579) ([@Shrusti-pk](https://github.com/Shrusti-pk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### 📝 Documentation
+
+- docs: fix typo in CONTRIBUTING [#1581](https://github.com/jimp-dev/jimp/pull/1581) ([@m3tinbekar](https://github.com/m3tinbekar))
+- `jimp`
+  - Document the Jimp constructor options in JSDoc [#1586](https://github.com/jimp-dev/jimp/pull/1586) ([@oomerevren](https://github.com/oomerevren) [@oomerevren-beep](https://github.com/oomerevren-beep))
+
+#### Authors: 8
+
+- [@dependabot[bot]](https://github.com/dependabot[bot])
+- [@oomerevren-beep](https://github.com/oomerevren-beep)
+- [@oomerevren](https://github.com/oomerevren)
+- [@Shrusti-pk](https://github.com/Shrusti-pk)
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Metin ([@m3tinbekar](https://github.com/m3tinbekar))
+- Mohamed Bedr ([@slaymed](https://github.com/slaymed))
+- Muhammad Rafay Ali ([@RafuCyberSec](https://github.com/RafuCyberSec))
+
+---
+
 # v2.3.0 (Fri Dec 04 2026)
 
 #### 🚀 Enhancement

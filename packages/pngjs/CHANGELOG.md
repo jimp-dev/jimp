@@ -1,3 +1,17 @@
+# v2.3.1 (Sun Dec 13 2026)
+
+#### 🐛 Bug Fix
+
+- Cut the install size in half [#1583](https://github.com/jimp-dev/jimp/pull/1583) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Count an APNG's frames together against maxResolutionInMP [#1580](https://github.com/jimp-dev/jimp/pull/1580) ([@Shrusti-pk](https://github.com/Shrusti-pk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 2
+
+- [@Shrusti-pk](https://github.com/Shrusti-pk)
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+---
+
 # v2.1.0 (Tue Nov 24 2026)
 
 #### 🚀 Enhancement

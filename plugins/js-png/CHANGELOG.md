@@ -1,3 +1,16 @@
+# v2.3.1 (Sun Dec 13 2026)
+
+#### 🐛 Bug Fix
+
+- Count an APNG's frames together against maxResolutionInMP [#1580](https://github.com/jimp-dev/jimp/pull/1580) ([@Shrusti-pk](https://github.com/Shrusti-pk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 2
+
+- [@Shrusti-pk](https://github.com/Shrusti-pk)
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+---
+
 # v2.2.0 (Wed Nov 25 2026)
 
 #### 🚀 Enhancement
