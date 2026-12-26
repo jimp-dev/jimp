@@ -240,6 +240,43 @@ function createPlanarTiff({
   return createTiff(getEntries, { pixels: getPixels(pixelOffset), bigEndian });
 }
 
+/**
+ * Build an uncompressed grayscale TIFF, BlackIsZero unless `photometric` is
+ * 0, with an alpha sample of the given ExtraSamples type if `alpha` is set.
+ * 16 bit samples are little endian.
+ */
+function createGrayTiff({
+  width,
+  height,
+  pixels,
+  bitsPerSample = 8,
+  photometric = 1,
+  alpha,
+}: {
+  width: number;
+  height: number;
+  pixels: number[];
+  bitsPerSample?: number;
+  photometric?: number;
+  alpha?: number;
+}) {
+  return createTiff(
+    (pixelOffset) => [
+      [256, LONG, 1, width],
+      [257, LONG, 1, height],
+      [258, SHORT, 1, bitsPerSample],
+      [259, SHORT, 1, 1],
+      [262, SHORT, 1, photometric],
+      [273, LONG, 1, pixelOffset],
+      [277, SHORT, 1, alpha === undefined ? 1 : 2],
+      [278, LONG, 1, height],
+      [279, LONG, 1, pixels.length],
+      ...(alpha === undefined ? [] : ([[338, SHORT, 1, alpha]] as Entry[])),
+    ],
+    { pixels }
+  );
+}
+
 /** Split 16 bit samples into little endian bytes */
 function toUint16LE(samples: number[]) {
   return samples.flatMap((sample) => [sample & 0xff, sample >> 8]);
@@ -615,6 +652,65 @@ describe("TIFF", () => {
   );
 
   // Expected colors match `magick x.tiff -colorspace sRGB rgba:-`
+  test("keeps the alpha of an 8 bit grayscale TIFF", async () => {
+    const image = await jimp.read(
+      createGrayTiff({
+        width: 3,
+        height: 1,
+        alpha: 2,
+        pixels: [0x40, 0x80, 0xff, 0xff, 0x10, 0],
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0x40404080);
+    expect(image.getPixelColor(1, 0)).toBe(0xffffffff);
+    expect(image.getPixelColor(2, 0)).toBe(0x10101000);
+  });
+
+  test("decodes a 16 bit grayscale TIFF with alpha", async () => {
+    const image = await jimp.read(
+      createGrayTiff({
+        width: 2,
+        height: 1,
+        bitsPerSample: 16,
+        alpha: 2,
+        pixels: toUint16LE([0x4000, 0x8000, 0xffff, 0xffff]),
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0x40404080);
+    expect(image.getPixelColor(1, 0)).toBe(0xffffffff);
+  });
+
+  test("decodes a WhiteIsZero grayscale TIFF with alpha", async () => {
+    const image = await jimp.read(
+      createGrayTiff({
+        width: 2,
+        height: 1,
+        photometric: 0,
+        alpha: 2,
+        pixels: [0xbf, 0x80, 0, 0xff],
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0x40404080);
+    expect(image.getPixelColor(1, 0)).toBe(0xffffffff);
+  });
+
+  test("un-premultiplies a grayscale TIFF with associated alpha", async () => {
+    const image = await jimp.read(
+      createGrayTiff({
+        width: 2,
+        height: 1,
+        alpha: 1,
+        pixels: [0x20, 0x80, 0x30, 0],
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0x40404080);
+    expect(image.getPixelColor(1, 0)).toBe(0x00000000);
+  });
+
   test("decodes an 8 bit CMYK TIFF", async () => {
     const image = await jimp.read(
       createCmykTiff({

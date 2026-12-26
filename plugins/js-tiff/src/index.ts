@@ -268,10 +268,12 @@ function validatePage(
 }
 
 const COMPRESSION_JPEG = 7;
+const PHOTOMETRIC_WHITE_IS_ZERO = 0;
 const PHOTOMETRIC_BLACK_IS_ZERO = 1;
 const PHOTOMETRIC_RGB = 2;
 const PHOTOMETRIC_CMYK = 5;
 const EXTRA_SAMPLES_ASSOCIATED_ALPHA = 1;
+const EXTRA_SAMPLES_UNASSOCIATED_ALPHA = 2;
 const PLANAR_CONFIGURATION_CONTIG = 1;
 const PLANAR_CONFIGURATION_SEPARATE = 2;
 
@@ -320,6 +322,71 @@ function cmykToRGBA8(page: IFD) {
     rgba[i * 4 + 3] = hasAlpha
       ? Math.round((sample(offset + 4) * 255) / max)
       : 255;
+  }
+
+  return rgba;
+}
+
+/**
+ * utif2's toRGBA8 reads grayscale as if each pixel had one sample, and makes
+ * every pixel opaque. With an extra sample, 8 bit BlackIsZero images lose
+ * their alpha, and 16 bit and WhiteIsZero images read the extra sample as the
+ * gray of the next pixel. Convert 8 and 16 bit grayscale with extra samples
+ * here instead.
+ */
+function isGrayWithExtraSamples(page: IFD) {
+  const photometric = getTagValue(page, 262);
+  const bitsPerSample = getTagValue(page, 258) ?? 1;
+  const samplesPerPixel = getTagValue(page, 277) ?? 1;
+
+  return (
+    (photometric === PHOTOMETRIC_WHITE_IS_ZERO ||
+      photometric === PHOTOMETRIC_BLACK_IS_ZERO) &&
+    (bitsPerSample === 8 || bitsPerSample === 16) &&
+    samplesPerPixel > 1
+  );
+}
+
+/**
+ * Convert a page that passes isGrayWithExtraSamples. As libtiff does, the
+ * first extra sample is alpha only if ExtraSamples says so. utif2 has already
+ * decoded 16 bit samples to little endian.
+ */
+function grayToRGBA8(page: IFD) {
+  const bitsPerSample = getTagValue(page, 258)!;
+  const samplesPerPixel = getTagValue(page, 277)!;
+  const whiteIsZero = getTagValue(page, 262) === PHOTOMETRIC_WHITE_IS_ZERO;
+  const extraSample = getTagValue(page, 338);
+  const associated = extraSample === EXTRA_SAMPLES_ASSOCIATED_ALPHA;
+  const hasAlpha =
+    associated || extraSample === EXTRA_SAMPLES_UNASSOCIATED_ALPHA;
+
+  const data = page.data;
+  const max = 2 ** bitsPerSample - 1;
+  const shift = bitsPerSample - 8;
+  const area = page.width * page.height;
+  const rgba = new Uint8Array(area * 4);
+
+  const sample = (index: number) =>
+    bitsPerSample === 8
+      ? data[index]!
+      : data[index * 2]! | (data[index * 2 + 1]! << 8);
+
+  for (let i = 0; i < area; i++) {
+    const offset = i * samplesPerPixel;
+    const alpha = hasAlpha ? sample(offset + 1) : max;
+    let gray = sample(offset);
+
+    if (whiteIsZero) {
+      gray = max - gray;
+    }
+
+    if (associated) {
+      gray = alpha === 0 ? 0 : Math.min(max, Math.round((gray * max) / alpha));
+    }
+
+    rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = gray >> shift;
+    rgba[i * 4 + 3] = alpha >> shift;
   }
 
   return rgba;
@@ -496,7 +563,11 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
   }
 
   const rgba =
-    photometric === PHOTOMETRIC_CMYK ? cmykToRGBA8(page) : utif.toRGBA8(page);
+    photometric === PHOTOMETRIC_CMYK
+      ? cmykToRGBA8(page)
+      : isGrayWithExtraSamples(page)
+        ? grayToRGBA8(page)
+        : utif.toRGBA8(page);
 
   return {
     data: Buffer.from(rgba),
