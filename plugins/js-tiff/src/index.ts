@@ -267,12 +267,15 @@ function validatePage(
   }
 }
 
+const COMPRESSION_JPEG = 7;
 const PHOTOMETRIC_WHITE_IS_ZERO = 0;
 const PHOTOMETRIC_BLACK_IS_ZERO = 1;
 const PHOTOMETRIC_RGB = 2;
 const PHOTOMETRIC_CMYK = 5;
 const EXTRA_SAMPLES_ASSOCIATED_ALPHA = 1;
 const EXTRA_SAMPLES_UNASSOCIATED_ALPHA = 2;
+const PLANAR_CONFIGURATION_CONTIG = 1;
+const PLANAR_CONFIGURATION_SEPARATE = 2;
 
 /**
  * utif2's toRGBA8 reads `window.UDOC` for CMYK images, which throws in Node.
@@ -454,6 +457,73 @@ function unpremultiplyRgb(page: IFD) {
   }
 }
 
+/**
+ * PlanarConfiguration 2 stores each sample in its own strips or tiles: all of
+ * the red ones, then all of the green ones and so on. utif2 ignores the tag and
+ * reads them as interleaved pixels. Decode each plane as an image with one
+ * sample per pixel instead, and interleave them into the layout that utif2
+ * decodes other images to.
+ */
+function decodePlanes(data: Buffer, page: IFD, width: number, height: number) {
+  const bitsPerSample = getTagValue(page, 258) ?? 1;
+  const samplesPerPixel = getTagValue(page, 277) ?? 1;
+
+  if (bitsPerSample % 8 !== 0) {
+    throw new Error(
+      `Unsupported planar TIFF bits per sample ${bitsPerSample}, only whole bytes are supported`
+    );
+  }
+
+  // utif2 expands a JPEG with one component to RGB, which doesn't fit a plane
+  if (getTagValue(page, 259) === COMPRESSION_JPEG) {
+    throw new Error("JPEG compressed planar TIFFs aren't supported");
+  }
+
+  const bytesPerSample = bitsPerSample / 8;
+  const bytesPerPixel = bytesPerSample * samplesPerPixel;
+  const pixels = new Uint8Array(width * height * bytesPerPixel);
+
+  for (let sample = 0; sample < samplesPerPixel; sample++) {
+    const plane = {
+      ...page,
+      t258: [bitsPerSample],
+      t262: [PHOTOMETRIC_BLACK_IS_ZERO],
+      t277: [1],
+      t284: [PLANAR_CONFIGURATION_CONTIG],
+    } as IFD;
+
+    // The offsets and byte counts of the strips or tiles
+    for (const tag of ["t273", "t279", "t324", "t325"]) {
+      const values = page[tag] as number[] | undefined;
+
+      if (values) {
+        const count = values.length / samplesPerPixel;
+
+        if (!Number.isInteger(count)) {
+          throw new Error(
+            `Invalid planar TIFF: ${values.length} strips or tiles can't be split into ${samplesPerPixel} planes`
+          );
+        }
+
+        plane[tag] = values.slice(sample * count, (sample + 1) * count);
+      }
+    }
+
+    utif.decodeImage(data, plane);
+
+    for (let i = 0; i < width * height; i++) {
+      for (let byte = 0; byte < bytesPerSample; byte++) {
+        pixels[i * bytesPerPixel + sample * bytesPerSample + byte] =
+          plane.data[i * bytesPerSample + byte]!;
+      }
+    }
+  }
+
+  page.width = width;
+  page.height = height;
+  page.data = pixels;
+}
+
 /** The width and height of a page, as decoded by utif2 */
 function getPageSize(page: IFD) {
   if (!page.t256) {
@@ -474,7 +544,14 @@ function getPageSize(page: IFD) {
 function decodePage(data: Buffer, page: IFD): Bitmap {
   const { width, height } = getPageSize(page);
 
-  utif.decodeImage(data, page);
+  if (
+    getTagValue(page, 284) === PLANAR_CONFIGURATION_SEPARATE &&
+    (getTagValue(page, 277) ?? 1) > 1
+  ) {
+    decodePlanes(data, page, width!, height!);
+  } else {
+    utif.decodeImage(data, page);
+  }
 
   const photometric = getTagValue(page, 262);
 
