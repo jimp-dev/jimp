@@ -61,6 +61,7 @@ Click the image to move the center and drag `radius` to resize the circle.
 
 - **The size doesn't change.** On a non-square image the default circle touches the top and bottom (or the sides), and the rest is transparent. Use [`cover`](/jimp/methods/cover/) or [`crop`](/jimp/methods/crop/) first to get a square.
 - **Changed in 2.0:** `radius: 0` makes the whole image transparent. Before, it was treated as "not set" and gave the largest circle that fits. Leave `radius` out to get the default.
+- **Positions are pixel edges.** `x: 5` is the line between the pixels at `4` and `5`, so `5` is the exact middle of an image 10 pixels wide. Add `0.5` to center the circle on a pixel.
 - **Only alpha changes.** Pixels outside the circle keep their color values with an alpha of `0`.
 - **Rounded rectangles.** For rounded corners instead of a full circle, use [`roundCorners`](/jimp/methods/round-corners/).
 
