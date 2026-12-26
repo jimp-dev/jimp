@@ -62,7 +62,7 @@
     "@jimp/image-q": "workspace:*",
     "@jimp/types": "workspace:*",
     "@jimp/utils": "workspace:*",
-    "bmp-ts": "^1.2.0"
+    "bmp-ts": "^1.2.1"
   },
   "publishConfig": {
     "access": "public"

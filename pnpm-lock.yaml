@@ -1059,8 +1059,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/utils
       bmp-ts:
-        specifier: ^1.2.0
-        version: 1.2.0
+        specifier: ^1.2.1
+        version: 1.2.1
     devDependencies:
       '@jimp/config-eslint':
         specifier: workspace:*
@@ -1157,8 +1157,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/types
       bmp-ts:
-        specifier: ^1.2.0
-        version: 1.2.0
+        specifier: ^1.2.1
+        version: 1.2.1
       buffer:
         specifier: ^6.0.3
         version: 6.0.3
@@ -5779,8 +5779,8 @@ packages:
   blurhash@2.0.5:
     resolution: {integrity: sha512-cRygWd7kGBQO3VEhPiTgq4Wc43ctsM+o46urrmPOiuAe+07fzlSB9OJVdpgDL0jPqXUVQ9ht7aq7kxOeJHRK+w==}
 
-  bmp-ts@1.2.0:
-    resolution: {integrity: sha512-+4SpFsTOqmFCmfhyDRVp1p9B6TTKmMXalz3HQDI8KZnK5EK0C1HqxLyHcTL/AMivqy0jrd74JLQ1sTbsl4cwIA==}
+  bmp-ts@1.2.1:
+    resolution: {integrity: sha512-4A6iJpc7VYA8UJchpQk0JADft4jiNeI95Wx1Ce6eeCqFj1N9ZVTeRVjXotEHutzZE/lL1i3F/j0RkLKSrDKG4Q==}
 
   bn.js@4.12.5:
     resolution: {integrity: sha512-3aRg6/JxfffFD+OlOjOFR3Vo79l39ooBTFucxx+MT3dhCtzn3EmiUPQo+6/OZuI2jbXi3YKgmiTFBgChQMwIRQ==}
@@ -12001,7 +12001,7 @@ snapshots:
 
   blurhash@2.0.5: {}
 
-  bmp-ts@1.2.0: {}
+  bmp-ts@1.2.1: {}
 
   bn.js@4.12.5: {}
 

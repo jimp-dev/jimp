@@ -174,8 +174,9 @@ function encode(
 function decode(data: Buffer, options?: DecodeBmpOptions) {
   const result = BMP.decode(data, options);
 
-  // bmp-ts only decodes alpha for 16 and 32 bit images, and makes it 0xff
-  // when the header has no alpha mask. Other bit depths leave it at 0.
+  // bmp-ts only decodes alpha for 16 and 32 bit images. It scales the alpha
+  // mask's range to 0-255, so a 1 bit alpha is 0 or 0xff, and makes alpha
+  // 0xff when the header has no alpha mask. Other bit depths leave it at 0.
   const hasAlpha = result.bitPP === 16 || result.bitPP === 32;
 
   scan(
