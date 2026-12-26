@@ -13,6 +13,7 @@ function Resize(
   targetHeight,
   blendAlpha,
   interpolationPass,
+  premultiplied,
   resizeCallback
 ) {
   this.widthOriginal = Math.abs(Math.floor(widthOriginal) || 0);
@@ -21,6 +22,7 @@ function Resize(
   this.targetHeight = Math.abs(Math.floor(targetHeight) || 0);
   this.colorChannels = blendAlpha ? 4 : 3;
   this.interpolationPass = Boolean(interpolationPass);
+  this.premultiplied = Boolean(premultiplied);
   this.resizeCallback =
     typeof resizeCallback === "function" ? resizeCallback : function () {};
 
@@ -244,11 +246,17 @@ Resize.prototype._resizeWidthRGBChannels = function (buffer, fourthChannel) {
   return outputBuffer;
 };
 
+// Premultiplied pixels are rounded after RGB is divided by alpha (see `resize`
+// in ../index.ts). Rounding them here would change the color of the ones with a
+// low alpha
+const keep = (value) => value;
+
 Resize.prototype._resizeHeightRGBChannels = function (buffer, fourthChannel) {
   const ratioWeight = this.ratioWeightHeightPass;
   const ratioWeightDivisor = 1 / ratioWeight;
   const output = this.outputHeightWorkBench;
   const outputBuffer = this.heightBuffer;
+  const round = this.premultiplied ? keep : Math.round;
 
   let weight = 0;
   let amountToNext = 0;
@@ -319,18 +327,18 @@ Resize.prototype._resizeHeightRGBChannels = function (buffer, fourthChannel) {
       pixelOffset < this.targetWidthMultipliedByChannels;
 
     ) {
-      outputBuffer[outputOffset++] = Math.round(
+      outputBuffer[outputOffset++] = round(
         output[pixelOffset++] * ratioWeightDivisor
       );
-      outputBuffer[outputOffset++] = Math.round(
+      outputBuffer[outputOffset++] = round(
         output[pixelOffset++] * ratioWeightDivisor
       );
-      outputBuffer[outputOffset++] = Math.round(
+      outputBuffer[outputOffset++] = round(
         output[pixelOffset++] * ratioWeightDivisor
       );
 
       if (fourthChannel) {
-        outputBuffer[outputOffset++] = Math.round(
+        outputBuffer[outputOffset++] = round(
           output[pixelOffset++] * ratioWeightDivisor
         );
       }
@@ -359,6 +367,7 @@ Resize.prototype.resizeWidthRGBA = function (buffer) {
 Resize.prototype.resizeHeightInterpolated = function (buffer) {
   const ratioWeight = this.ratioWeightHeightPass;
   const outputBuffer = this.heightBuffer;
+  const round = this.premultiplied ? keep : Math.round;
 
   let weight = 0;
   let finalOffset = 0;
@@ -376,7 +385,7 @@ Resize.prototype.resizeHeightInterpolated = function (buffer) {
       pixelOffset < this.targetWidthMultipliedByChannels;
 
     ) {
-      outputBuffer[finalOffset++] = Math.round(buffer[pixelOffset++]);
+      outputBuffer[finalOffset++] = round(buffer[pixelOffset++]);
     }
   }
 
@@ -401,7 +410,7 @@ Resize.prototype.resizeHeightInterpolated = function (buffer) {
       pixelOffset < this.targetWidthMultipliedByChannels;
       ++pixelOffset
     ) {
-      outputBuffer[finalOffset++] = Math.round(
+      outputBuffer[finalOffset++] = round(
         buffer[pixelOffsetAccumulated++] * firstWeight +
           buffer[pixelOffsetAccumulated2++] * secondWeight
       );
@@ -418,9 +427,7 @@ Resize.prototype.resizeHeightInterpolated = function (buffer) {
       pixelOffset < this.targetWidthMultipliedByChannels;
       ++pixelOffset
     ) {
-      outputBuffer[finalOffset++] = Math.round(
-        buffer[pixelOffsetAccumulated++]
-      );
+      outputBuffer[finalOffset++] = round(buffer[pixelOffsetAccumulated++]);
     }
   }
 
@@ -451,7 +458,9 @@ Resize.prototype.initializeFirstPassBuffers = function () {
 
 Resize.prototype.initializeSecondPassBuffers = function (BILINEARAlgo) {
   // Initialize the internal height pass buffers:
-  this.heightBuffer = this.generateUint8Buffer(this.finalResultSize);
+  this.heightBuffer = this.premultiplied
+    ? this.generateFloat64Buffer(this.finalResultSize)
+    : this.generateUint8Buffer(this.finalResultSize);
 
   if (!BILINEARAlgo) {
     this.outputHeightWorkBench = this.generateFloatBuffer(
@@ -465,6 +474,16 @@ Resize.prototype.generateFloatBuffer = function (bufferLength) {
   // Generate a float32 typed array buffer:
   try {
     return new Float32Array(bufferLength);
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
+};
+
+Resize.prototype.generateFloat64Buffer = function (bufferLength) {
+  // Generate a float64 typed array buffer:
+  try {
+    return new Float64Array(bufferLength);
   } catch (error) {
     console.error(error);
     return [];

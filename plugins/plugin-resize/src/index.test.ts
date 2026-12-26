@@ -252,6 +252,28 @@ describe("Resize images", () => {
         expect(visibleColors(resized)).toEqual(["255,255,255"]);
       }
     });
+
+    test("default resizer keeps the color of nearly transparent pixels", () => {
+      for (const alpha of [1, 3, 20, 128]) {
+        const image = new jimp({
+          width: 8,
+          height: 8,
+          color: 0xc8643200 + alpha,
+        });
+
+        // narrower, shorter, smaller and bigger
+        for (const [w, h] of [
+          [4, 8],
+          [8, 4],
+          [3, 3],
+          [16, 16],
+        ]) {
+          const resized = image.clone().resize({ w: w!, h: h! });
+
+          expect(visibleColors(resized)).toEqual(["200,100,50"]);
+        }
+      }
+    });
   });
 
   describe("convolution filters", () => {
