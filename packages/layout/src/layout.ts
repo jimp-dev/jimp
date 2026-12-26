@@ -424,7 +424,7 @@ export function minContentWidth(r: ResolvedNode): number {
   }
 
   const { node } = r;
-  const { insetX, insetY } = limits(r);
+  const { insetX, insetY, clampHeight } = limits(r);
   let content = 0;
 
   if (r.text) {
@@ -460,6 +460,14 @@ export function minContentWidth(r: ResolvedNode): number {
   }
 
   r.minContentWidth = content + insetX;
+
+  // With a height, the aspect ratio gives a box its width
+  if (!r.image && node.aspectRatio && typeof node.height === "number") {
+    r.minContentWidth = Math.max(
+      r.minContentWidth,
+      clampHeight(node.height) * node.aspectRatio,
+    );
+  }
 
   return r.minContentWidth;
 }
@@ -743,18 +751,35 @@ function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
       // Like CSS's automatic minimum size, a child doesn't shrink smaller
       // than its content: the longest word of text, an image, or what's in
       // a box. A clipping box can shrink, since its content is cut off.
-      const content = isRow
-        ? minContentWidth(child)
-        : mainOf(
-            lay(
-              child,
-              undefined,
-              stretchedCross,
-              availableChildMain,
-              availableChildCross,
-              true,
-            ),
-          );
+      let content: number;
+      let cross: number | undefined;
+
+      if (isRow) {
+        content = minContentWidth(child);
+        cross =
+          stretchedCross ?? resolveLength(child.node.height, contentHeight);
+        cross =
+          cross === undefined ? undefined : childLimits.clampHeight(cross);
+      } else {
+        const frame = lay(
+          child,
+          undefined,
+          stretchedCross,
+          availableChildMain,
+          availableChildCross,
+          true,
+        );
+
+        content = frame.height;
+        cross = frame.width;
+      }
+
+      // An aspect ratio also counts as content, so a square stays square
+      const ratio = child.node.aspectRatio;
+
+      if (ratio !== undefined && cross !== undefined && !child.image) {
+        content = Math.max(content, isRow ? cross * ratio : cross / ratio);
+      }
 
       min = Math.max(
         inset,
