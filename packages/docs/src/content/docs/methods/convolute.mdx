@@ -144,7 +144,7 @@ Pick a kernel and change `bias` or `preserveAlpha`. Turn on **region only** and 
 - **Not flipped.** Strictly this is correlation: the kernel is applied as written, like ImageMagick's `-convolve`, GIMP's convolution matrix and Matlab's `imfilter`. For a true convolution, reverse the order of the rows and of each row.
 - **Sources are read from a copy.** Every pixel is computed from the original image, so pixels already filtered don't feed into their neighbors.
 - **Edges are extended.** Pixels past the border count as copies of the nearest edge pixel. For other edge handling, use [`convolution`](/jimp/methods/convolution/).
-- **Results are clamped and truncated.** Each channel becomes `sum / divisor + bias`, clamped to `0`–`255`, and fractional results are cut down to a whole number (so `1.9` becomes `1`).
+- **Results are clamped and rounded.** Each channel becomes `sum / divisor + bias`, clamped to `0`–`255`, and fractional results are rounded to the nearest whole number (so `1.9` becomes `2`).
 - **Regions are clamped to the image.** The part of a region outside the image is ignored.
 - **Validation.** The options are checked with zod and throw a validation error with one of these messages: `kernel must be a matrix` for `[]`, `kernel rows must not be empty` for `[[]]`, `kernel rows must all have the same length` for ragged rows, and `divisor must not be 0`.
 - Added in 2.0: `divisor`, `bias` and `preserveAlpha`, and support for even-sized and non-square kernels.

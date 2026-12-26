@@ -88,6 +88,19 @@ describe("BMP", () => {
     expect(decoded.getPixelColor(4, 2)).toBe(0x336699ff);
   });
 
+  test.each([1, 4, 8, 16, 24, 32] as const)(
+    "doesn't change the pixels it's given when writing a %i bit BMP",
+    (bitPP) => {
+      const pixels = [0x11, 0x22, 0x33, 0xff, 0xaa, 0xbb, 0xcc, 0xff];
+      const bitmap = { width: 2, height: 1, data: Buffer.from(pixels) };
+      const first = bmp().encode(bitmap, { bitPP });
+
+      expect([...bitmap.data]).toEqual(pixels);
+      // So writing the same image again gives the same file
+      expect(bmp().encode(bitmap, { bitPP })).toEqual(first);
+    },
+  );
+
   test("writes the header options", async () => {
     const image = new jimp({ width: 2, height: 2, color: 0x336699ff });
     const buffer = await image.getBuffer("image/bmp", {

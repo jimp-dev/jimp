@@ -129,6 +129,9 @@ function encode(
   // 1-bit images with more than 2 colours become black and white
   const blackAndWhite = bitPP === 1 && !colors;
 
+  // bmp-ts wants ABGR, so reorder a copy and leave the caller's pixels alone
+  const data = Buffer.from(image.data);
+
   scan(
     { bitmap: image },
     0,
@@ -136,10 +139,10 @@ function encode(
     image.width,
     image.height,
     function (_, __, index) {
-      let red = image.data[index + 0]!;
-      let green = image.data[index + 1]!;
-      let blue = image.data[index + 2]!;
-      const alpha = image.data[index + 3]!;
+      let red = data[index + 0]!;
+      let green = data[index + 1]!;
+      let blue = data[index + 2]!;
+      const alpha = data[index + 3]!;
 
       if (blackAndWhite) {
         const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
@@ -147,16 +150,16 @@ function encode(
         red = green = blue = luminance > 127.5 ? 0xff : 0;
       }
 
-      image.data[index + 0] = alpha;
-      image.data[index + 1] = blue;
-      image.data[index + 2] = green;
-      image.data[index + 3] = red;
+      data[index + 0] = alpha;
+      data[index + 1] = blue;
+      data[index + 2] = green;
+      data[index + 3] = red;
     },
   );
 
   // Only pass the supported options, so stray header fields can't reach bmp-ts
   return BMP.encode({
-    data: image.data,
+    data,
     width: image.width,
     height: image.height,
     bitPP,
@@ -201,6 +204,7 @@ function decode(data: Buffer, options?: DecodeBmpOptions) {
 export function msBmp() {
   return {
     mime: "image/x-ms-bmp",
+    hasAlpha: false,
     encode,
     decode,
   } satisfies Format<"image/x-ms-bmp">;
@@ -209,6 +213,7 @@ export function msBmp() {
 export default function bmp() {
   return {
     mime: "image/bmp",
+    hasAlpha: false,
     encode,
     decode,
   } satisfies Format<"image/bmp">;

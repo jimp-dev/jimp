@@ -66,6 +66,7 @@ function toBuffer(data: Uint8Array) {
 export default function jpeg() {
   return {
     mime: "image/jpeg",
+    hasAlpha: false,
     encode: (
       bitmap,
       { quality = 100, chromaSubsampling, progressive }: JPEGOptions = {},

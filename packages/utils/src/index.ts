@@ -5,6 +5,7 @@ import {
   ColorSpace,
   convertColor,
   parseColorFunction,
+  splitAlpha,
   SRGB,
 } from "./color-space.js";
 
@@ -347,10 +348,15 @@ export function cssColorToHex(
     rgb = convertColor(parsed.rgb, parsed.colorSpace, colorSpace);
     alpha = parsed.alpha;
   } else {
-    const color = tinyColor(cssColor);
+    const split = splitAlpha(cssColor);
+    const color = tinyColor(split.color);
 
     if (!color.isValid()) {
       throw new Error(`Invalid color "${cssColor}"`);
+    }
+
+    if (split.alpha !== undefined) {
+      color.setAlpha(split.alpha);
     }
 
     if (colorSpace === SRGB) {

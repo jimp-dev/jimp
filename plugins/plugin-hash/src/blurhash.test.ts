@@ -199,17 +199,18 @@ describe("blurhash", () => {
   test("draws transparent pixels like JPEG output, by default", async () => {
     const image = new Jimp({ width: 8, height: 8, color: 0xff000000 });
 
-    // Half transparent pixels keep their colour, transparent ones are black
+    // Half transparent pixels are half as bright, transparent ones are black
     image.setPixelColor(0xff000080, 0, 0);
     image.background = 0x00000000;
 
     const jpeg = await Jimp.read(await image.getBuffer("image/jpeg"));
 
-    expect(jpeg.getPixelColor(0, 0) >>> 24).toBeGreaterThan(0xf0);
+    expect(jpeg.getPixelColor(0, 0) >>> 24).toBeGreaterThan(0x70);
+    expect(jpeg.getPixelColor(0, 0) >>> 24).toBeLessThan(0x90);
     expect(jpeg.getPixelColor(4, 4) >>> 24).toBeLessThan(0x10);
 
     const expected = new Jimp({ width: 8, height: 8, color: 0x000000ff });
-    expected.setPixelColor(0xff0000ff, 0, 0);
+    expected.setPixelColor(0x800000ff, 0, 0);
 
     expect(image.blurhash()).toBe(expected.blurhash());
   });

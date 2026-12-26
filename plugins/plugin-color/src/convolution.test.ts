@@ -89,24 +89,25 @@ describe("Convolution divisor and bias", () => {
   ];
 
   test("convolution divides the sum and adds the bias", () => {
-    // 520 / 16 = 32.5, 720 / 16 = 45, 920 / 16 = 57.5 at the ends
+    // 520 / 16 = 32.5, 720 / 16 = 45, 920 / 16 = 57.5 at the ends,
+    // rounded to 33, 45 and 58
     expect([
       ...makeImage().convolution({ kernel, divisor: 16 }).bitmap.data,
-    ]).toEqual([32, 45, 57, 200, 55, 70, 85, 240, 32, 45, 57, 200]);
+    ]).toEqual([33, 45, 58, 200, 55, 70, 85, 240, 33, 45, 58, 200]);
     expect([
       ...makeImage().convolution({ kernel, divisor: 16, bias: -30 }).bitmap
         .data,
-    ]).toEqual([2, 15, 27, 200, 25, 40, 55, 240, 2, 15, 27, 200]);
+    ]).toEqual([3, 15, 28, 200, 25, 40, 55, 240, 3, 15, 28, 200]);
   });
 
   test("convolute divides the sum and adds the bias to the colors", () => {
     // Alpha is convolved too: 3360 / 16 = 210 and 3520 / 16 = 220
     expect([
       ...makeImage().convolute({ kernel, divisor: 16 }).bitmap.data,
-    ]).toEqual([32, 45, 57, 210, 55, 70, 85, 220, 32, 45, 57, 210]);
+    ]).toEqual([33, 45, 58, 210, 55, 70, 85, 220, 33, 45, 58, 210]);
     expect([
       ...makeImage().convolute({ kernel, divisor: 16, bias: 100 }).bitmap.data,
-    ]).toEqual([132, 145, 157, 210, 155, 170, 185, 220, 132, 145, 157, 210]);
+    ]).toEqual([133, 145, 158, 210, 155, 170, 185, 220, 133, 145, 158, 210]);
   });
 
   test("convolute leaves alpha alone with preserveAlpha", () => {
@@ -131,7 +132,7 @@ describe("Convolution divisor and bias", () => {
     expect([
       ...makeImage().convolute({ kernel, divisor: 16, preserveAlpha: true })
         .bitmap.data,
-    ]).toEqual([32, 45, 57, 200, 55, 70, 85, 240, 32, 45, 57, 200]);
+    ]).toEqual([33, 45, 58, 200, 55, 70, 85, 240, 33, 45, 58, 200]);
   });
 
   test("a negative divisor with a bias inverts the image", () => {
@@ -202,7 +203,7 @@ function referenceConvolution(
           }),
         );
 
-        out[(y * width + x) * 4 + c] = Math.floor(
+        out[(y * width + x) * 4 + c] = Math.round(
           clamp(sum / divisor + (c < 3 ? bias : 0), 255),
         );
       }
@@ -286,11 +287,11 @@ describe("Convolution kernel orientation", () => {
       const v = vertical.clone()[method]({ kernel: sobelX, divisor: 8 });
       const h = horizontal.clone()[method]({ kernel: sobelX, divisor: 8 });
 
-      // 4 * 255 / 8 = 127.5 either side of the edge, 0 elsewhere. Only the
+      // 4 * 255 / 8 = 127.5, rounded to 128, either side of the edge, 0 elsewhere. Only the
       // colors are checked: convolute also convolves alpha, which sobel-x
       // turns to 0.
-      expect(v.bitmap.data.readUInt32BE(4 * 3) >>> 8, method).toBe(0x7f7f7f);
-      expect(v.bitmap.data.readUInt32BE(4 * 4) >>> 8, method).toBe(0x7f7f7f);
+      expect(v.bitmap.data.readUInt32BE(4 * 3) >>> 8, method).toBe(0x808080);
+      expect(v.bitmap.data.readUInt32BE(4 * 4) >>> 8, method).toBe(0x808080);
       expect(v.bitmap.data.readUInt32BE(0) >>> 8, method).toBe(0);
       // A horizontal edge has no x gradient
       expect(
@@ -383,7 +384,8 @@ describe("Convolution kernel orientation", () => {
   });
 
   // Snapshots taken before the orientation fix. These kernels equal their own
-  // transpose, so neither method's output may change.
+  // transpose, so neither method's output may change (other than by rounding,
+  // which was added later).
   test("symmetric kernels give the same output as before", () => {
     const image = makeNoise();
     const sharpM = [
@@ -578,5 +580,119 @@ describe("Regions outside the image", () => {
     expect(makeNoise().convolute({ kernel, x: 2, y: 1 }).bitmap).toEqual(
       makeNoise().convolute({ kernel, x: 2, y: 1, w: 4, h: 3 }).bitmap,
     );
+  });
+});
+
+describe("Kernels larger than the image", () => {
+  const kernel = [[1, 10, 0, 20, 0, 0, 100]];
+
+  test.each([
+    [Edge.EXTEND, [231, 251]],
+    [Edge.WRAP, [232, 161]],
+    [Edge.CROP, [20, 40]],
+  ])("edge handling %i", (edgeHandling, expected) => {
+    const image = jimp.fromBitmap({
+      width: 2,
+      height: 1,
+      data: Buffer.from([1, 1, 1, 255, 2, 2, 2, 255]),
+    });
+    const { data } = image.convolution({ kernel, edgeHandling }).bitmap;
+
+    expect([data[0], data[4]]).toEqual(expected);
+  });
+});
+
+describe("Pixelate", () => {
+  test("gives each block the smoothed color of its first pixel", () => {
+    const width = 6;
+    const height = 4;
+    const data = Buffer.from(
+      Array.from({ length: width * height }, (_, i) => {
+        const red = (i % width) * 10 + Math.floor(i / width) * 40;
+        return [red, 0, 0, 255 - red];
+      }).flat(),
+    );
+    const image = jimp.fromBitmap({ width, height, data });
+
+    image.pixelate({ size: 2, x: 2, y: 1, w: 3 });
+
+    const getChannel = (channel: number) =>
+      Array.from({ length: height }, (_, y) =>
+        Array.from(
+          { length: width },
+          (__, x) => image.bitmap.data[image.getPixelIndex(x, y) + channel]!,
+        ),
+      );
+    const red = [
+      [0, 10, 20, 30, 40, 50],
+      [40, 50, 30, 30, 50, 90],
+      [80, 90, 100, 100, 120, 130],
+      [120, 130, 100, 100, 120, 170],
+    ];
+
+    expect(getChannel(0)).toEqual(red);
+    expect(getChannel(3)).toEqual(red.map((row) => row.map((r) => 255 - r)));
+  });
+
+  test("smooths three neighbors when the size is a fraction", () => {
+    const width = 130;
+    const data = Buffer.from(
+      Array.from({ length: width }, (_, x) => [255 - x, 0, 0, 255]).flat(),
+    );
+    const image = jimp.fromBitmap({ width, height: 1, data });
+
+    // The block starts at 2.3 * 55 = 126.49999999999999
+    image.pixelate(2.3);
+
+    expect(image.bitmap.data[image.getPixelIndex(127, 0)]).toBe(129);
+  });
+});
+
+describe("Convolution rounding", () => {
+  const box = Array.from({ length: 3 }, () => Array(3).fill(1 / 9));
+  /** A 16x16 image with every grey level once */
+  const greys = () => {
+    const image = new jimp({ width: 16, height: 16, color: 0x000000ff });
+    image.scan((_, __, idx) => image.bitmap.data.fill(idx / 4, idx, idx + 3));
+    return image;
+  };
+
+  test.each(["convolution", "convolute"] as const)(
+    "%s rounds to the nearest level",
+    (method) => {
+      // [1, 2] / 3 at (x, y): (p + 2 (p + 1)) / 3 = p + 0.67 rounds up, and
+      // [2, 1] / 3: (2 p + p + 1) / 3 = p + 0.33 rounds down
+      const up = greys()[method]({ kernel: [[1, 2]], divisor: 3 });
+      const down = greys()[method]({ kernel: [[2, 1]], divisor: 3 });
+
+      for (let x = 0; x < 15; x++) {
+        expect(up.bitmap.data[(16 * 5 + x) * 4]).toBe(16 * 5 + x + 1);
+        expect(down.bitmap.data[(16 * 5 + x) * 4]).toBe(16 * 5 + x);
+      }
+    },
+  );
+
+  test.each(["convolution", "convolute"] as const)(
+    "%s with a box blur leaves flat images alone",
+    (method) => {
+      // 9 * (5 * (1 / 9)) is a little under 5
+      for (let grey = 0; grey < 256; grey++) {
+        const image = new jimp({ width: 3, height: 3 });
+        image.bitmap.data.fill(grey);
+
+        expect([...image[method](box).bitmap.data]).toEqual(
+          Array(36).fill(grey),
+        );
+      }
+    },
+  );
+
+  test("pixelate rounds to the nearest level", () => {
+    // The block at (15, 3) has grey 63. It is averaged with its neighbors,
+    // and the column past the right edge repeats 63 instead of adding 1:
+    // 63 - 1 / 4 = 62.75
+    const image = greys().pixelate(3);
+
+    expect(image.bitmap.data[(16 * 3 + 15) * 4]).toBe(63);
   });
 });
