@@ -304,6 +304,23 @@ describe("justify", () => {
       ),
     ).toStrictEqual([{ x: -50, y: 0, width: 300, height: 10 }]);
   });
+
+  test.each(["space-between", "space-around", "space-evenly"] as const)(
+    "children that don't fit start at the start with %s",
+    async (justify) => {
+      const children = [
+        block({ width: 20, height: 150, shrink: 0 }),
+        block({ width: 20, height: 100, shrink: 0 }),
+      ];
+
+      expect(
+        await childBoxes(block({ justify, gap: 10, children })),
+      ).toStrictEqual([
+        { x: 0, y: 0, width: 20, height: 150 },
+        { x: 0, y: 160, width: 20, height: 100 },
+      ]);
+    },
+  );
 });
 
 describe("align", () => {
