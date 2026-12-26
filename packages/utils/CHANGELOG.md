@@ -1,3 +1,30 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from new contributors! :tada:
+
+Thanks for all your work!
+
+:heart: Karthik Reddy ([@karthikodes](https://github.com/karthikodes))
+
+:heart: Andy Zhang ([@ChinesePrince07](https://github.com/ChinesePrince07))
+
+#### 🐛 Bug Fix
+
+- fix(utils): keep the alpha of rgb() and hsl() colors in cssColorToHex [#1610](https://github.com/jimp-dev/jimp/pull/1610) ([@karthikodes](https://github.com/karthikodes))
+- fix(utils): keep colorDiff within its documented range [#1587](https://github.com/jimp-dev/jimp/pull/1587) ([@ChinesePrince07](https://github.com/ChinesePrince07) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 3
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Andy Zhang ([@ChinesePrince07](https://github.com/ChinesePrince07))
+- Karthik Reddy ([@karthikodes](https://github.com/karthikodes))
+
+---
+
 # v2.2.0 (Wed Nov 25 2026)
 
 #### 🚀 Enhancement

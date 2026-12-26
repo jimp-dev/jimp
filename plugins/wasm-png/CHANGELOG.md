@@ -1,3 +1,19 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+#### 🐛 Bug Fix
+
+- fix(wasm): default maxResolutionInMP to 100 for WASM PNG, WebP, AVIF and JPEG [#1600](https://github.com/jimp-dev/jimp/pull/1600) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 1
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+---
+
 # v2.2.0 (Wed Nov 25 2026)
 
 #### 🚀 Enhancement

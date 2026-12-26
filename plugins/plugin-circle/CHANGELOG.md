@@ -1,3 +1,24 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from a new contributor! :tada:
+
+Thank you, Aurko Datta ([@AurkoDatta](https://github.com/AurkoDatta)), for all your work!
+
+#### 🚀 Enhancement
+
+- fix(plugin-circle): center the circle on the image [#1605](https://github.com/jimp-dev/jimp/pull/1605) ([@AurkoDatta](https://github.com/AurkoDatta) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 2
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Aurko Datta ([@AurkoDatta](https://github.com/AurkoDatta))
+
+---
+
 # v2.3.1 (Sun Dec 13 2026)
 
 :tada: This release contains work from a new contributor! :tada:

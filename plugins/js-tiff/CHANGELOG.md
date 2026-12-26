@@ -1,3 +1,36 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from new contributors! :tada:
+
+Thanks for all your work!
+
+:heart: Rithesh Kumar G K ([@RitheshKumar26](https://github.com/RitheshKumar26))
+
+:heart: P Sai Ramcharan Reddy ([@RandomArtist22](https://github.com/RandomArtist22))
+
+:heart: Shivansh Mishra ([@thebrownhuman](https://github.com/thebrownhuman))
+
+#### 🐛 Bug Fix
+
+- fix(js-tiff): decode grayscale TIFFs with JPEG compression [#1615](https://github.com/jimp-dev/jimp/pull/1615) ([@RitheshKumar26](https://github.com/RitheshKumar26) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- fix(js-tiff): decode TIFFs with separate color planes [#1613](https://github.com/jimp-dev/jimp/pull/1613) ([@RandomArtist22](https://github.com/RandomArtist22) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- fix(tiff): decode the alpha of grayscale TIFFs [#1603](https://github.com/jimp-dev/jimp/pull/1603) ([@thebrownhuman](https://github.com/thebrownhuman))
+- Un-premultiply the colors of TIFFs with associated alpha [#1591](https://github.com/jimp-dev/jimp/pull/1591) ([@slaymed](https://github.com/slaymed) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 5
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Mohamed Bedr ([@slaymed](https://github.com/slaymed))
+- P Sai Ramcharan Reddy ([@RandomArtist22](https://github.com/RandomArtist22))
+- Rithesh Kumar G K ([@RitheshKumar26](https://github.com/RitheshKumar26))
+- Shivansh Mishra ([@thebrownhuman](https://github.com/thebrownhuman))
+
+---
+
 # v2.3.1 (Sun Dec 13 2026)
 
 :tada: This release contains work from a new contributor! :tada:

@@ -1,3 +1,20 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+#### 🐛 Bug Fix
+
+- Limit what a PNG's compressed metadata inflates to in readPng [#1589](https://github.com/jimp-dev/jimp/pull/1589) ([@Shrusti-pk](https://github.com/Shrusti-pk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 2
+
+- [@Shrusti-pk](https://github.com/Shrusti-pk)
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+---
+
 # v2.3.1 (Sun Dec 13 2026)
 
 #### 🐛 Bug Fix

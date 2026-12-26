@@ -1,3 +1,24 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from a new contributor! :tada:
+
+Thank you, Likheet Shetty ([@likheetshetty](https://github.com/likheetshetty)), for all your work!
+
+#### 🚀 Enhancement
+
+- fix(core): flatten partly transparent pixels in JPEG and BMP output [#1604](https://github.com/jimp-dev/jimp/pull/1604) ([@likheetshetty](https://github.com/likheetshetty))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published (lisowski54@gmail.com)
+
+#### Authors: 2
+
+- Andrew Lisowski (lisowski54@gmail.com)
+- Likheet Shetty ([@likheetshetty](https://github.com/likheetshetty))
+
+---
+
 # v2.1.0 (Tue Nov 24 2026)
 
 #### 📝 Documentation

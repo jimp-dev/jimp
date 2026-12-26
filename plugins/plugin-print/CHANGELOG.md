@@ -1,3 +1,26 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from a new contributor! :tada:
+
+Thank you, T Mohan Aditya ([@adityajai119](https://github.com/adityajai119)), for all your work!
+
+#### 🐛 Bug Fix
+
+- Read only the pages a bitmap font has in processBitmapFont [#1595](https://github.com/jimp-dev/jimp/pull/1595) ([@Shrusti-pk](https://github.com/Shrusti-pk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- fix(plugin-print): don't leave a trailing space when a long word wraps after a full line [#1575](https://github.com/jimp-dev/jimp/pull/1575) ([@adityajai119](https://github.com/adityajai119) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 3
+
+- [@Shrusti-pk](https://github.com/Shrusti-pk)
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- T Mohan Aditya ([@adityajai119](https://github.com/adityajai119))
+
+---
+
 # v2.3.1 (Sun Dec 13 2026)
 
 #### 🐛 Bug Fix

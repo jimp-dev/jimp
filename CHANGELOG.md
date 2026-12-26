@@ -1,3 +1,137 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from new contributors! :tada:
+
+Thanks for all your work!
+
+:heart: Alpar Garib ([@alpargarib](https://github.com/alpargarib))
+
+:heart: Aurko Datta ([@AurkoDatta](https://github.com/AurkoDatta))
+
+:heart: VeeraBabu Jakkula  ([@JakkulaVeerababu](https://github.com/JakkulaVeerababu))
+
+:heart: Likheet Shetty ([@likheetshetty](https://github.com/likheetshetty))
+
+:heart: Marcello Costagliola ([@namespaceMarcello](https://github.com/namespaceMarcello))
+
+:heart: Rithesh Kumar G K ([@RitheshKumar26](https://github.com/RitheshKumar26))
+
+:heart: P Sai Ramcharan Reddy ([@RandomArtist22](https://github.com/RandomArtist22))
+
+:heart: Karthik Reddy ([@karthikodes](https://github.com/karthikodes))
+
+:heart: Mohammed Kaif ([@smkaif392](https://github.com/smkaif392))
+
+:heart: Md Naimur Rahman ([@Md-Nrahman](https://github.com/Md-Nrahman))
+
+:heart: Chinmay Jha ([@chinmayajha](https://github.com/chinmayajha))
+
+:heart: Shivansh Mishra ([@thebrownhuman](https://github.com/thebrownhuman))
+
+:heart: Felipe ([@felipe1fan](https://github.com/felipe1fan))
+
+:heart: null[@firmansyahgavine](https://github.com/firmansyahgavine)
+
+:heart: Harjot Singh ([@sikhunit10](https://github.com/sikhunit10))
+
+:heart: Shivanand Verma ([@starkbbk](https://github.com/starkbbk))
+
+:heart: Andy Zhang ([@ChinesePrince07](https://github.com/ChinesePrince07))
+
+:heart: Siyan Zhao ([@loaff123](https://github.com/loaff123))
+
+:heart: Mohamed Bedr ([@slaymed](https://github.com/slaymed))
+
+:heart: T Mohan Aditya ([@adityajai119](https://github.com/adityajai119))
+
+#### 🚀 Enhancement
+
+- `@jimp/docs`, `@jimp/plugin-color`
+  - fix(plugin-color): round convolution, convolute and pixelate instead of truncating [#1607](https://github.com/jimp-dev/jimp/pull/1607) ([@alpargarib](https://github.com/alpargarib) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/docs`, `@jimp/plugin-circle`
+  - fix(plugin-circle): center the circle on the image [#1605](https://github.com/jimp-dev/jimp/pull/1605) ([@AurkoDatta](https://github.com/AurkoDatta) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/plugin-fisheye`
+  - fix(plugin-fisheye): center the lens on the image [#1608](https://github.com/jimp-dev/jimp/pull/1608) ([@JakkulaVeerababu](https://github.com/JakkulaVeerababu))
+- `@jimp/core`, `@jimp/docs`, `jimp`, `@jimp/types`, `@jimp/js-bmp`, `@jimp/js-jpeg`, `@jimp/plugin-hash`, `@jimp/wasm-jpeg2000`
+  - fix(core): flatten partly transparent pixels in JPEG and BMP output [#1604](https://github.com/jimp-dev/jimp/pull/1604) ([@likheetshetty](https://github.com/likheetshetty))
+- `@jimp/core`, `@jimp/docs`, `jimp`
+  - Limit the size and time of downloads in Jimp.read and Jimp.readFrames [#1609](https://github.com/jimp-dev/jimp/pull/1609) ([@namespaceMarcello](https://github.com/namespaceMarcello) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### 🐛 Bug Fix
+
+- `@jimp/js-bmp`, `@jimp/js-ico`
+  - fix(js-bmp): decode 16-bit BMP endpoints as 0 and 255 (#1592) [#1601](https://github.com/jimp-dev/jimp/pull/1601) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/js-tiff`
+  - fix(js-tiff): decode grayscale TIFFs with JPEG compression [#1615](https://github.com/jimp-dev/jimp/pull/1615) ([@RitheshKumar26](https://github.com/RitheshKumar26) [@hipstersmoothie](https://github.com/hipstersmoothie))
+  - fix(js-tiff): decode TIFFs with separate color planes [#1613](https://github.com/jimp-dev/jimp/pull/1613) ([@RandomArtist22](https://github.com/RandomArtist22) [@hipstersmoothie](https://github.com/hipstersmoothie))
+  - fix(tiff): decode the alpha of grayscale TIFFs [#1603](https://github.com/jimp-dev/jimp/pull/1603) ([@thebrownhuman](https://github.com/thebrownhuman))
+  - Un-premultiply the colors of TIFFs with associated alpha [#1591](https://github.com/jimp-dev/jimp/pull/1591) ([@slaymed](https://github.com/slaymed) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/docs`, `@jimp/utils`
+  - fix(utils): keep the alpha of rgb() and hsl() colors in cssColorToHex [#1610](https://github.com/jimp-dev/jimp/pull/1610) ([@karthikodes](https://github.com/karthikodes))
+- `@jimp/js-bmp`
+  - fix(js-bmp): don't change the caller's pixels when writing a BMP [#1616](https://github.com/jimp-dev/jimp/pull/1616) ([@smkaif392](https://github.com/smkaif392))
+- `@jimp/docs`, `@jimp/layout`
+  - fix(layout): don't shrink boxes below the size their aspectRatio gives [#1614](https://github.com/jimp-dev/jimp/pull/1614) ([@Md-Nrahman](https://github.com/Md-Nrahman))
+  - fix(layout): match CSS flexbox for min/max, shrink, basis and absolute children [#1599](https://github.com/jimp-dev/jimp/pull/1599) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/layout`
+  - fix(layout): start overflowing children at the start with space-around and space-evenly [#1612](https://github.com/jimp-dev/jimp/pull/1612) ([@Md-Nrahman](https://github.com/Md-Nrahman))
+  - fix(layout): take only part of the space when grow adds up to less than 1 [#1594](https://github.com/jimp-dev/jimp/pull/1594) ([@sikhunit10](https://github.com/sikhunit10) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/plugin-color`
+  - Make pixelate, convolute and convolution much faster [#1606](https://github.com/jimp-dev/jimp/pull/1606) ([@chinmayajha](https://github.com/chinmayajha))
+- `@jimp/plugin-crop`
+  - Make autocrop 2 to 4 times faster [#1602](https://github.com/jimp-dev/jimp/pull/1602) ([@felipe1fan](https://github.com/felipe1fan))
+- `@jimp/docs`, `@jimp/server`, `@jimp/wasm-avif`, `@jimp/wasm-jpeg`, `@jimp/wasm-png`, `@jimp/wasm-webp`
+  - fix(wasm): default maxResolutionInMP to 100 for WASM PNG, WebP, AVIF and JPEG [#1600](https://github.com/jimp-dev/jimp/pull/1600) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/core`, `jimp`
+  - fix(core): read the original pixels when composite's source overlaps its base [#1598](https://github.com/jimp-dev/jimp/pull/1598) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/docs`, `@jimp/js-ico`, `@jimp/js-png`
+  - Default maxResolutionInMP to 100 for PNG, APNG and ICO [#1596](https://github.com/jimp-dev/jimp/pull/1596) ([@firmansyahgavine](https://github.com/firmansyahgavine) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/plugin-blit`
+  - fix(plugin-blit): preserve source pixels during overlapping blits [#1593](https://github.com/jimp-dev/jimp/pull/1593) ([@starkbbk](https://github.com/starkbbk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/utils`, `@jimp/plugin-crop`
+  - fix(utils): keep colorDiff within its documented range [#1587](https://github.com/jimp-dev/jimp/pull/1587) ([@ChinesePrince07](https://github.com/ChinesePrince07) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/plugin-blur`
+  - Make blur about 3 to 6 times faster [#1588](https://github.com/jimp-dev/jimp/pull/1588) ([@felipe1fan](https://github.com/felipe1fan) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/plugin-mask`
+  - fix(plugin-mask): read original alpha when a mask overlaps its destination [#1597](https://github.com/jimp-dev/jimp/pull/1597) ([@loaff123](https://github.com/loaff123))
+- `@jimp/plugin-print`
+  - Read only the pages a bitmap font has in processBitmapFont [#1595](https://github.com/jimp-dev/jimp/pull/1595) ([@Shrusti-pk](https://github.com/Shrusti-pk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+  - fix(plugin-print): don't leave a trailing space when a long word wraps after a full line [#1575](https://github.com/jimp-dev/jimp/pull/1575) ([@adityajai119](https://github.com/adityajai119) [@hipstersmoothie](https://github.com/hipstersmoothie))
+- `@jimp/core`, `@jimp/pngjs`
+  - Limit what a PNG's compressed metadata inflates to in readPng [#1589](https://github.com/jimp-dev/jimp/pull/1589) ([@Shrusti-pk](https://github.com/Shrusti-pk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- `@jimp/config-eslint`, `@jimp/config-typescript`, `@jimp/config-vitest`, `@jimp/core`, `@jimp/diff`, `@jimp/docs`, `@jimp/file-ops`, `@jimp/image-q`, `jimp`, `@jimp/jpeg-js`, `@jimp/layout`, `@jimp/pngjs`, `@jimp/server`, `@jimp/test-utils`, `@jimp/types`, `@jimp/utils`, `@jimp/worker`, `@jimp/js-bmp`, `@jimp/js-gif`, `@jimp/js-ico`, `@jimp/js-jpeg`, `@jimp/js-png`, `@jimp/js-tiff`, `@jimp/plugin-blit`, `@jimp/plugin-blur`, `@jimp/plugin-border`, `@jimp/plugin-circle`, `@jimp/plugin-color`, `@jimp/plugin-contain`, `@jimp/plugin-cover`, `@jimp/plugin-crop`, `@jimp/plugin-displace`, `@jimp/plugin-dither`, `@jimp/plugin-draw`, `@jimp/plugin-fisheye`, `@jimp/plugin-flip`, `@jimp/plugin-hash`, `@jimp/plugin-lut`, `@jimp/plugin-mask`, `@jimp/plugin-morphology`, `@jimp/plugin-print`, `@jimp/plugin-quantize`, `@jimp/plugin-resize`, `@jimp/plugin-rotate`, `@jimp/plugin-shadow`, `@jimp/plugin-threshold`, `@jimp/wasm-avif`, `@jimp/wasm-jpeg`, `@jimp/wasm-jpeg2000`, `@jimp/wasm-jxl`, `@jimp/wasm-png`, `@jimp/wasm-svg`, `@jimp/wasm-webp`
+  - Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 22
+
+- [@firmansyahgavine](https://github.com/firmansyahgavine)
+- [@Shrusti-pk](https://github.com/Shrusti-pk)
+- Alpar Garib ([@alpargarib](https://github.com/alpargarib))
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Andy Zhang ([@ChinesePrince07](https://github.com/ChinesePrince07))
+- Aurko Datta ([@AurkoDatta](https://github.com/AurkoDatta))
+- Chinmay Jha ([@chinmayajha](https://github.com/chinmayajha))
+- Felipe ([@felipe1fan](https://github.com/felipe1fan))
+- Harjot Singh ([@sikhunit10](https://github.com/sikhunit10))
+- Karthik Reddy ([@karthikodes](https://github.com/karthikodes))
+- Likheet Shetty ([@likheetshetty](https://github.com/likheetshetty))
+- Marcello Costagliola ([@namespaceMarcello](https://github.com/namespaceMarcello))
+- Md Naimur Rahman ([@Md-Nrahman](https://github.com/Md-Nrahman))
+- Mohamed Bedr ([@slaymed](https://github.com/slaymed))
+- Mohammed Kaif ([@smkaif392](https://github.com/smkaif392))
+- P Sai Ramcharan Reddy ([@RandomArtist22](https://github.com/RandomArtist22))
+- Rithesh Kumar G K ([@RitheshKumar26](https://github.com/RitheshKumar26))
+- Shivanand Verma ([@starkbbk](https://github.com/starkbbk))
+- Shivansh Mishra ([@thebrownhuman](https://github.com/thebrownhuman))
+- Siyan Zhao ([@loaff123](https://github.com/loaff123))
+- T Mohan Aditya ([@adityajai119](https://github.com/adityajai119))
+- VeeraBabu Jakkula  ([@JakkulaVeerababu](https://github.com/JakkulaVeerababu))
+
+---
+
 # v2.3.1 (Sun Dec 13 2026)
 
 :tada: This release contains work from new contributors! :tada:
