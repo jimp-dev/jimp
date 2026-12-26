@@ -583,6 +583,71 @@ describe("Regions outside the image", () => {
   });
 });
 
+describe("Kernels larger than the image", () => {
+  const kernel = [[1, 10, 0, 20, 0, 0, 100]];
+
+  test.each([
+    [Edge.EXTEND, [231, 251]],
+    [Edge.WRAP, [232, 161]],
+    [Edge.CROP, [20, 40]],
+  ])("edge handling %i", (edgeHandling, expected) => {
+    const image = jimp.fromBitmap({
+      width: 2,
+      height: 1,
+      data: Buffer.from([1, 1, 1, 255, 2, 2, 2, 255]),
+    });
+    const { data } = image.convolution({ kernel, edgeHandling }).bitmap;
+
+    expect([data[0], data[4]]).toEqual(expected);
+  });
+});
+
+describe("Pixelate", () => {
+  test("gives each block the smoothed color of its first pixel", () => {
+    const width = 6;
+    const height = 4;
+    const data = Buffer.from(
+      Array.from({ length: width * height }, (_, i) => {
+        const red = (i % width) * 10 + Math.floor(i / width) * 40;
+        return [red, 0, 0, 255 - red];
+      }).flat(),
+    );
+    const image = jimp.fromBitmap({ width, height, data });
+
+    image.pixelate({ size: 2, x: 2, y: 1, w: 3 });
+
+    const getChannel = (channel: number) =>
+      Array.from({ length: height }, (_, y) =>
+        Array.from(
+          { length: width },
+          (__, x) => image.bitmap.data[image.getPixelIndex(x, y) + channel]!,
+        ),
+      );
+    const red = [
+      [0, 10, 20, 30, 40, 50],
+      [40, 50, 30, 30, 50, 90],
+      [80, 90, 100, 100, 120, 130],
+      [120, 130, 100, 100, 120, 170],
+    ];
+
+    expect(getChannel(0)).toEqual(red);
+    expect(getChannel(3)).toEqual(red.map((row) => row.map((r) => 255 - r)));
+  });
+
+  test("smooths three neighbors when the size is a fraction", () => {
+    const width = 130;
+    const data = Buffer.from(
+      Array.from({ length: width }, (_, x) => [255 - x, 0, 0, 255]).flat(),
+    );
+    const image = jimp.fromBitmap({ width, height: 1, data });
+
+    // The block starts at 2.3 * 55 = 126.49999999999999
+    image.pixelate(2.3);
+
+    expect(image.bitmap.data[image.getPixelIndex(127, 0)]).toBe(129);
+  });
+});
+
 describe("Convolution rounding", () => {
   const box = Array.from({ length: 3 }, () => Array(3).fill(1 / 9));
   /** A 16x16 image with every grey level once */
