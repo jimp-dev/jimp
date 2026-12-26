@@ -458,6 +458,38 @@ function unpremultiplyRgb(page: IFD) {
 }
 
 /**
+ * utif2 decodes JPEG strips and tiles to RGB, even if they're grayscale, but
+ * makes room for the one sample per pixel that the page declares. Describe
+ * these pages as the RGB that utif2 writes.
+ */
+function decodeGrayJpeg(data: Buffer, page: IFD) {
+  const whiteIsZero = getTagValue(page, 262) === PHOTOMETRIC_WHITE_IS_ZERO;
+
+  page.t258 = [8, 8, 8];
+  page.t262 = [PHOTOMETRIC_RGB];
+  page.t277 = [3];
+  utif.decodeImage(data, page);
+
+  if (whiteIsZero) {
+    for (let i = 0; i < page.data.length; i++) {
+      page.data[i] = 255 - page.data[i]!;
+    }
+  }
+}
+
+function isGrayJpeg(page: IFD) {
+  const photometric = getTagValue(page, 262);
+
+  return (
+    getTagValue(page, 259) === COMPRESSION_JPEG &&
+    (photometric === PHOTOMETRIC_WHITE_IS_ZERO ||
+      photometric === PHOTOMETRIC_BLACK_IS_ZERO) &&
+    (getTagValue(page, 258) ?? 1) === 8 &&
+    (getTagValue(page, 277) ?? 1) === 1
+  );
+}
+
+/**
  * PlanarConfiguration 2 stores each sample in its own strips or tiles: all of
  * the red ones, then all of the green ones and so on. utif2 ignores the tag and
  * reads them as interleaved pixels. Decode each plane as an image with one
@@ -549,6 +581,8 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
     (getTagValue(page, 277) ?? 1) > 1
   ) {
     decodePlanes(data, page, width!, height!);
+  } else if (isGrayJpeg(page)) {
+    decodeGrayJpeg(data, page);
   } else {
     utif.decodeImage(data, page);
   }
