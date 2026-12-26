@@ -875,6 +875,19 @@ describe("TIFF", () => {
     );
   });
 
+  test("rejects a TIFF with a compression that can't be decoded", async () => {
+    const zstd = createRgbTiff({
+      width: 2,
+      height: 1,
+      compression: 50000,
+      pixels: [0x28, 0xb5, 0x2f, 0xfd],
+    });
+
+    await expect(jimp.read(zstd)).rejects.toThrow(
+      "Unsupported TIFF compression 50000"
+    );
+  });
+
   test("rejects TIFFs larger than the maximum resolution", async () => {
     const crafted = createRgbTiff({ width: 0xffffffff, height: 0xffffffff });
 

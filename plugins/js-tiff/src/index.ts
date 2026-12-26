@@ -197,6 +197,15 @@ function getTagValue(page: IFD, tag: number) {
 }
 
 /**
+ * The compressions that utif2 can decode. It leaves the pixels of any other
+ * one at 0, so the image would come out black.
+ */
+const SUPPORTED_COMPRESSIONS = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 32767, 32773, 32809, 32946, 34316, 34676, 34713,
+  34892,
+];
+
+/**
  * utif2's decodeImage allocates height * ceil(width * bitsPerPixel / 8) bytes
  * for the decompressed data, and for tiled images a buffer the size of a tile.
  * Check those sizes before decoding.
@@ -220,8 +229,13 @@ function validatePage(
     );
   }
 
-  // Mirrors how utif2's decodeImage works out the bits per pixel
   const compression = getTagValue(page, 259) ?? 1;
+
+  if (!SUPPORTED_COMPRESSIONS.includes(compression)) {
+    throw new Error(`Unsupported TIFF compression ${compression}`);
+  }
+
+  // Mirrors how utif2's decodeImage works out the bits per pixel
   const bitsPerSample = getTagValue(page, 258) ?? 1;
   const stripByteCount = getTagValue(page, 279);
   const rowsPerStrip = getTagValue(page, 278);
