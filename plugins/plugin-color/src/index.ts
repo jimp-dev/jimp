@@ -1360,9 +1360,9 @@ export const methods = {
     image.scan((x, y, idx) => {
       const sum = getSum(x, y);
 
-      newData[idx] = limit255(sum[0]! / divisor + bias);
-      newData[idx + 1] = limit255(sum[1]! / divisor + bias);
-      newData[idx + 2] = limit255(sum[2]! / divisor + bias);
+      newData[idx] = Math.round(limit255(sum[0]! / divisor + bias));
+      newData[idx + 1] = Math.round(limit255(sum[1]! / divisor + bias));
+      newData[idx + 2] = Math.round(limit255(sum[2]! / divisor + bias));
     });
 
     image.bitmap.data = newData;
@@ -1452,10 +1452,10 @@ export const methods = {
           lastBlockX = blockX;
         }
 
-        data[idx++] = color[0]!;
-        data[idx++] = color[1]!;
-        data[idx++] = color[2]!;
-        data[idx++] = color[3]!;
+        data[idx++] = Math.round(color[0]!);
+        data[idx++] = Math.round(color[1]!);
+        data[idx++] = Math.round(color[2]!);
+        data[idx++] = Math.round(color[3]!);
       }
     }
 
@@ -1547,12 +1547,12 @@ export const methods = {
     scan(source, x, y, w, h, (xx, yy, idx) => {
       const sum = getSum(xx, yy);
 
-      data[idx] = limit255(sum[0]! / divisor + bias);
-      data[idx + 1] = limit255(sum[1]! / divisor + bias);
-      data[idx + 2] = limit255(sum[2]! / divisor + bias);
+      data[idx] = Math.round(limit255(sum[0]! / divisor + bias));
+      data[idx + 1] = Math.round(limit255(sum[1]! / divisor + bias));
+      data[idx + 2] = Math.round(limit255(sum[2]! / divisor + bias));
 
       if (!preserveAlpha) {
-        data[idx + 3] = limit255(sum[3]! / divisor);
+        data[idx + 3] = Math.round(limit255(sum[3]! / divisor));
       }
     });
 
