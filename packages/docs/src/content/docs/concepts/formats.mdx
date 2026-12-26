@@ -151,7 +151,7 @@ The WASM formats, including WebP, AVIF and JPEG XL, read and write a single fram
 ### Transparency and `image.background`
 
 Before encoding JPEG, BMP, GIF or TIFF, Jimp draws the image over [`image.background`](/jimp/concepts/reading-and-writing/#image-properties), which is transparent unless you set it.
-For JPEG and BMP that means transparent areas turn black. Set a background color to choose what they become:
+For JPEG and BMP that means transparent areas turn black and partly transparent pixels fade towards black. Set a background color to choose what they become:
 
 ```ts title="example.ts"
 image.background = 0xffffffff; // white

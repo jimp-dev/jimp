@@ -181,7 +181,7 @@ GIF and TIFF take no options. The full lists are on the [`getBuffer`](/jimp/meth
 ### Transparency and the background
 
 Before encoding JPEG, BMP, GIF or TIFF, Jimp draws the image over `image.background`.
-JPEG and BMP have no alpha channel at all, so with the default transparent background, transparent areas come out black.
+JPEG and BMP have no alpha channel at all, so with the default transparent background, transparent areas come out black and partly transparent pixels are darkened.
 PNG, ICO and the WASM formats other than JPEG 2000 skip this step and keep the alpha channel as it is.
 Set a background color to control what they become:
 
