@@ -121,9 +121,9 @@ describe("read from a URL", () => {
 
       write();
     },
-    // Says it's 1 byte over the default limit, and sends nothing
+    // Says it's 1 GB, and sends nothing
     "/huge": (res) => {
-      res.setHeader("Content-Length", 512 * MB + 1);
+      res.setHeader("Content-Length", 1024 * MB);
       res.flushHeaders();
       stall(res);
     },
@@ -202,18 +202,28 @@ describe("read from a URL", () => {
     ).toContain("bytes set by maxBytes");
   });
 
-  test("has a default for maxBytes", async () => {
-    expect(await failure(Jimp.read(`${origin}/huge`))).toContain(
-      "over the limit of 536870912 bytes set by maxBytes",
-    );
-    // The Content-Length was enough to stop the download
+  test("a Content-Length over maxBytes stops the download at once", async () => {
+    expect(
+      await failure(Jimp.read(`${origin}/huge`, { maxBytes: MB })),
+    ).toContain(`over the limit of ${MB} bytes set by maxBytes`);
+    // The server sent no body, so only the Content-Length can have stopped it
     expect(await stopped).toBe(true);
+  });
 
-    // Without a Content-Length
-    vi.stubGlobal("fetch", async () => streamed({ byteLength: 512 * MB + 1 }));
-    expect(await failure(Jimp.read(`${origin}/huge`))).toContain(
-      "over the limit of 536870912 bytes set by maxBytes",
-    );
+  test("has no limit by default", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ...streamed(png, {
+        headers: new Headers({ "Content-Length": `${1024 * MB}` }),
+      }),
+      arrayBuffer: async () => new Uint8Array(png).buffer,
+    }));
+
+    expect((await Jimp.read(`${origin}/sized`)).width).toBe(2);
+    expect((await Jimp.readFrames(`${origin}/sized`)).frames).toHaveLength(1);
+    // The same response is over a limit
+    expect(
+      await failure(Jimp.read(`${origin}/sized`, { maxBytes: 512 * MB })),
+    ).toContain("bytes set by maxBytes");
   });
 
   test.each([

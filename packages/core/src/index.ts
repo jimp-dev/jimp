@@ -95,12 +95,6 @@ const unregisteredMime = new Mime({
 /** Strings that are fetched rather than read from the file system */
 const URL_PATTERN = /^(https?|data|blob):/i;
 
-/**
- * The default `maxBytes`: more than an uncompressed 8-bit RGBA image at the
- * decoders' default limit of 100 megapixels, which takes 400 MB
- */
-const DEFAULT_MAX_BYTES = 512 * 1024 * 1024;
-
 /** The longest delay timers take. They fire at once for a longer one. */
 const MAX_TIMEOUT = 2 ** 31 - 1;
 
@@ -124,7 +118,7 @@ async function loadInput(
 /** Fetch a URL, within the limits of `ReadUrlOptions` */
 async function fetchInput(
   url: string,
-  { maxBytes = DEFAULT_MAX_BYTES, timeout }: ReadUrlOptions
+  { maxBytes = Infinity, timeout }: ReadUrlOptions
 ) {
   if (!(maxBytes > 0)) {
     throw new Error("maxBytes must be more than 0");
@@ -193,8 +187,9 @@ async function readBody(response: Response, maxBytes: number) {
     return undefined;
   }
 
-  // The body of a fetch polyfill can be missing or a Node.js stream
-  if (typeof body?.getReader !== "function") {
+  // Without a limit there's nothing to count. The body of a fetch polyfill can
+  // be missing or a Node.js stream.
+  if (maxBytes === Infinity || typeof body?.getReader !== "function") {
     const data = await response.arrayBuffer();
 
     return data.byteLength > maxBytes ? undefined : bufferFromArrayBuffer(data);
@@ -497,7 +492,7 @@ export interface ReadUrlOptions {
   /**
    * The largest file to download, in bytes. The download stops as soon as
    * it's over the limit, unless `fetch` is a polyfill without web streams.
-   * @default 536870912 (512 MB)
+   * Jimp sets no limit by default.
    */
   maxBytes?: number;
   /**

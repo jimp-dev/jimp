@@ -35,7 +35,7 @@ Jimp.read(
 | Option         | Type      | Default | Description                                                                                                                                                                |
 | -------------- | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `exifRotate`   | `boolean` | `true`  | Rotate and flip a JPEG's pixels to match its EXIF orientation. Pass `false` to keep the pixels as stored. See [EXIF](/jimp/guides/exif/#turning-auto-rotation-off).       |
-| `maxBytes`     | `number`  | 512 MB  | The largest file to download from a URL, in bytes. The download stops as soon as it's over the limit.                                                                      |
+| `maxBytes`     | `number`  | none    | The largest file to download from a URL, in bytes. The download stops as soon as it's over the limit.                                                                      |
 | `timeout`      | `number`  | none    | How long the whole download from a URL can take, in milliseconds.                                                                                                          |
 | `"<mime type>"` | `object`  | none    | Options for one format's decoder, such as `"image/jpeg": { maxResolutionInMP: 200 }`. See [Reading Large Images](/jimp/guides/reading-large-images/) for each format's. |
 
@@ -63,7 +63,7 @@ await image.write("photo-small.png");
 const image = await Jimp.read("https://example.com/cat.jpg");
 ```
 
-Jimp stops a download over 512 MB, and sets no limit on how long one takes. If you don't control the server, set lower limits:
+Jimp sets no limit on how big a download is or how long it takes. If you don't control the server, set both:
 
 ```ts title="example.ts"
 const image = await Jimp.read("https://example.com/cat.jpg", {

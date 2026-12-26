@@ -45,7 +45,7 @@ Both are static methods. `readFrames` takes the same input as `Jimp.read`: a fil
 | --------------- | --------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `maxFrames`     | `number`  | `Infinity` | Only decode this many frames, from the start. Use it to read the beginning of a long animation without decoding all of it.       |
 | `exifRotate`    | `boolean` | `true`     | As for [`Jimp.read`](/jimp/methods/read/#options).                                                                                |
-| `maxBytes`, `timeout` | `number` | 512 MB, none | Limits for downloading a URL, as for [`Jimp.read`](/jimp/methods/read/#options).                                            |
+| `maxBytes`, `timeout` | `number` | none         | Limits for downloading a URL, as for [`Jimp.read`](/jimp/methods/read/#options).                                            |
 | `"<mime type>"` | `object`  | none       | Options for one format's decoder, such as `"image/gif": { maxResolutionInMP: 200 }`. See [Reading Large Images](/jimp/guides/reading-large-images/). |
 
 ## Returns

@@ -178,7 +178,7 @@ Both round fractional coordinates and throw for `NaN`.
 | `Could not load Buffer from URL: https://…`                | `fetch` failed: the host can't be reached, or, in the browser, a CORS error.                                                                  |
 | `HTTP Status 404 for url https://…`                        | The server answered with an error status.                                                                                                     |
 | `Could not load Buffer from https://…`                     | The server answered, but reading the response body failed.                                                                                    |
-| `The file at https://… is over the limit of 536870912 bytes set by maxBytes` | The file is larger than the [`maxBytes`](/jimp/methods/read/#options) option, 512 MB by default. Raise it if you trust the server. |
+| `The file at https://… is over the limit of 20971520 bytes set by maxBytes` | The file is larger than the [`maxBytes`](/jimp/methods/read/#options) option you set. Raise it if you trust the server. |
 | `Fetching https://… took longer than the 10000 ms set by timeout` | The download didn't finish within the [`timeout`](/jimp/methods/read/#options) you set.                                               |
 
 In Node.js, `Jimp.read` only fetches `http:`, `https:`, `data:` and `blob:` URLs; any other string is read as a file path. In the browser, every string is fetched.
