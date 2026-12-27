@@ -207,7 +207,11 @@ class Stroker {
     }
   }
 
-  /** A path with a single point: a dot for round and square caps */
+  /**
+   * A path with a single point: a dot for round and square caps. It goes the
+   * same way round as the outlines of lines, so that a dot on a line merges
+   * with it. The other way round, they'd cancel out and leave a hole.
+   */
   private dot(px: number, py: number) {
     const { hw } = this;
 
@@ -215,18 +219,18 @@ class Stroker {
       const out: number[] = [];
 
       ellipseTo((x, y) => out.push(x, y), px, py, hw, hw, this.tolerance);
-      this.polygons.push({ points: out, closed: true });
+      this.polygons.push({ points: reversePoints(out), closed: true });
     } else if (this.cap === "square") {
       this.polygons.push({
         points: [
           px - hw,
           py - hw,
-          px + hw,
-          py - hw,
-          px + hw,
-          py + hw,
           px - hw,
           py + hw,
+          px + hw,
+          py + hw,
+          px + hw,
+          py - hw,
         ],
         closed: true,
       });
