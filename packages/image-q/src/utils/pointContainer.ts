@@ -7,6 +7,21 @@
  */
 import { Point } from "./point.js";
 
+function pixelView(bytes: number[] | Uint8Array | Uint8ClampedArray) {
+  const size = Uint32Array.BYTES_PER_ELEMENT;
+
+  // A Uint32Array needs an aligned start. Copy only the view if it isn't.
+  if (Array.isArray(bytes) || bytes.byteOffset % size !== 0) {
+    return new Uint32Array(new Uint8Array(bytes).buffer);
+  }
+
+  return new Uint32Array(
+    bytes.buffer,
+    bytes.byteOffset,
+    bytes.byteLength / size,
+  );
+}
+
 /**
  * v8 optimizations done.
  * fromXXX methods are static to move out polymorphic code from class instance itself.
@@ -107,17 +122,11 @@ export class PointContainer {
     width: number,
     height: number,
   ) {
-    switch (Object.prototype.toString.call(uint8Array)) {
-      case "[object Uint8ClampedArray]":
-      case "[object Uint8Array]":
-        break;
-
-      default:
-        uint8Array = new Uint8Array(uint8Array);
+    if (uint8Array.length % Uint32Array.BYTES_PER_ELEMENT !== 0) {
+      throw new RangeError("RGBA data length must be a multiple of 4");
     }
 
-    const uint32Array = new Uint32Array((uint8Array as Uint8Array).buffer);
-    return PointContainer.fromUint32Array(uint32Array, width, height);
+    return PointContainer.fromUint32Array(pixelView(uint8Array), width, height);
   }
 
   static fromUint32Array(
@@ -142,11 +151,6 @@ export class PointContainer {
     width: number,
     height: number,
   ) {
-    const uint32Array = new Uint32Array(
-      buffer.buffer,
-      buffer.byteOffset,
-      buffer.byteLength / Uint32Array.BYTES_PER_ELEMENT,
-    );
-    return PointContainer.fromUint32Array(uint32Array, width, height);
+    return PointContainer.fromUint32Array(pixelView(buffer), width, height);
   }
 }
