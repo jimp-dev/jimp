@@ -10,11 +10,7 @@ import { parseXMLFont } from "./parse-xml-font.js";
 const CharacterJimp = createJimp({ formats: [png] });
 const HEADER = Buffer.from([66, 77, 70, 3]);
 
-function isBinary(buf: Buffer | string) {
-  if (typeof buf === "string") {
-    return buf.substring(0, 3) === "BMF";
-  }
-
+function isBinary(buf: Buffer) {
   const startOfHeader = buf.slice(0, 4);
 
   return (
@@ -34,16 +30,12 @@ export interface LoadedFont {
   pages: string[];
 }
 
-function parseFont(file: string, data: Buffer | string): LoadedFont {
-  if (isBinary(data)) {
-    if (typeof data === "string") {
-      data = Buffer.from(data, "binary");
-    }
-
-    return readBinary(data);
+function parseFont(file: string, buffer: Buffer): LoadedFont {
+  if (isBinary(buffer)) {
+    return readBinary(buffer);
   }
 
-  data = data.toString().trim();
+  const data = buffer.toString().trim();
 
   if (/.json$/.test(file) || data.charAt(0) === "{") {
     return JSON.parse(data);
@@ -90,9 +82,10 @@ export async function loadBitmapFontData(
       );
     }
 
-    const text = await res.text();
+    // Binary fonts aren't text, so reading them as text would corrupt them
+    const data = Buffer.from(await res.arrayBuffer());
 
-    return parseFont(bufferOrUrl, text);
+    return parseFont(bufferOrUrl, data);
   } else {
     return parseFont("", bufferOrUrl);
   }
