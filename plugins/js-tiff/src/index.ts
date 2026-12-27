@@ -489,6 +489,105 @@ function isGrayJpeg(page: IFD) {
   );
 }
 
+interface JpegDecoder {
+  width: number;
+  height: number;
+  parse(data: Uint8Array): void;
+  getData(options: {
+    width: number;
+    height: number;
+    forceRGB: boolean;
+    isSourcePDF: boolean;
+  }): ArrayLike<number>;
+}
+
+/** The JPEG decoder that utif2 uses, which its types leave out */
+const JpegDecoder = (utif as unknown as { JpegDecoder: new () => JpegDecoder })
+  .JpegDecoder;
+
+/**
+ * utif2 decodes JPEG strips and tiles to RGB, even if they have 4 samples per
+ * pixel, but lays them out as if they still had all of them. Decode the strips
+ * or tiles of CMYK and RGBA pages here to keep the samples that they store.
+ */
+function decodeFourSampleJpeg(
+  data: Buffer,
+  page: IFD,
+  width: number,
+  height: number
+) {
+  const samplesPerPixel = 4;
+  const isTiled = page.t322 !== undefined;
+  const chunkWidth = isTiled ? getTagValue(page, 322)! : width;
+  const chunkHeight = isTiled
+    ? getTagValue(page, 323)!
+    : Math.min(getTagValue(page, 278) ?? height, height);
+  const offsets = page[isTiled ? "t324" : "t273"] as number[];
+  const byteCounts = page[isTiled ? "t325" : "t279"] as number[];
+  const columns = Math.ceil(width / chunkWidth);
+  const pixels = new Uint8Array(width * height * samplesPerPixel);
+
+  // The tables that all strips or tiles share, without their end marker
+  const tables =
+    page.t347 && Buffer.from(page.t347 as number[]).subarray(0, -2);
+
+  for (let i = 0; i < offsets.length; i++) {
+    const chunk = data.subarray(offsets[i], offsets[i]! + byteCounts[i]!);
+    const decoder = new JpegDecoder();
+
+    // Both parts begin with a start marker, only the first one is needed
+    decoder.parse(tables ? Buffer.concat([tables, chunk.subarray(2)]) : chunk);
+
+    // utif2 inverts the samples unless isSourcePDF is set
+    const samples = decoder.getData({
+      width: decoder.width,
+      height: decoder.height,
+      forceRGB: false,
+      isSourcePDF: true,
+    });
+
+    if (samples.length !== decoder.width * decoder.height * samplesPerPixel) {
+      throw new Error(
+        `Invalid JPEG compressed TIFF: expected ${samplesPerPixel} samples per pixel`
+      );
+    }
+
+    const left = (i % columns) * chunkWidth;
+    const top = Math.floor(i / columns) * chunkHeight;
+    const right = Math.min(left + Math.min(decoder.width, chunkWidth), width);
+    const bottom = Math.min(
+      top + Math.min(decoder.height, chunkHeight),
+      height
+    );
+
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        const from = ((y - top) * decoder.width + x - left) * samplesPerPixel;
+        const to = (y * width + x) * samplesPerPixel;
+
+        for (let sample = 0; sample < samplesPerPixel; sample++) {
+          pixels[to + sample] = samples[from + sample]!;
+        }
+      }
+    }
+  }
+
+  page.width = width;
+  page.height = height;
+  page.data = pixels;
+}
+
+function isFourSampleJpeg(page: IFD) {
+  const photometric = getTagValue(page, 262);
+
+  return (
+    getTagValue(page, 259) === COMPRESSION_JPEG &&
+    (photometric === PHOTOMETRIC_RGB || photometric === PHOTOMETRIC_CMYK) &&
+    getTagValue(page, 258) === 8 &&
+    getTagValue(page, 277) === 4
+  );
+}
+
 /**
  * PlanarConfiguration 2 stores each sample in its own strips or tiles: all of
  * the red ones, then all of the green ones and so on. utif2 ignores the tag and
@@ -583,6 +682,8 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
     decodePlanes(data, page, width!, height!);
   } else if (isGrayJpeg(page)) {
     decodeGrayJpeg(data, page);
+  } else if (isFourSampleJpeg(page)) {
+    decodeFourSampleJpeg(data, page, width!, height!);
   } else {
     utif.decodeImage(data, page);
   }

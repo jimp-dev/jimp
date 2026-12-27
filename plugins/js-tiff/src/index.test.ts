@@ -11,6 +11,7 @@ type Entry = [tag: number, type: number, count: number, value: number];
 
 const SHORT = 3;
 const LONG = 4;
+const UNDEFINED = 7;
 
 /**
  * Build a TIFF with one IFD at offset 8, little endian unless `bigEndian` is
@@ -299,28 +300,57 @@ const GRAY_JPEG = [
 ];
 
 /**
- * Build a JPEG compressed grayscale TIFF from copies of GRAY_JPEG: one strip
- * under another, or with `tiled`, one tile next to another.
+ * An 8x8 JPEG with 4 components, (255, 0, 0, 0) on the left half and
+ * (0, 255, 0, 128) on the right
  */
-function createGrayJpegTiff({
+const FOUR_SAMPLE_JPEG = [
+  ...Buffer.from(
+    "/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB" +
+      "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAUCAAIAAgEQxEATREAWREASxEA/8QAFgAB" +
+      "AQEAAAAAAAAAAAAAAAAAAwoL/8QAHBAAAQQDAQAAAAAAAAAAAAAAAApJiMgJSIfH/9oA" +
+      "DgRDAE0AWQBLAAA/ADXONdTZqOGhjdFhNbgz/wAn/wAF+0fEvXD/2Q==",
+    "base64"
+  ),
+];
+
+/**
+ * Build a JPEG compressed TIFF from copies of an 8x8 JPEG: one strip under
+ * another, or with `tiled`, one tile next to another. `jpegTables` are the
+ * tables that the copies share.
+ */
+function createJpegTiff({
+  jpeg = GRAY_JPEG,
+  jpegTables = [],
   photometric = 1,
+  samplesPerPixel = 1,
   count = 1,
   tiled = false,
-}: { photometric?: number; count?: number; tiled?: boolean } = {}) {
+  width = tiled ? 8 * count : 8,
+  height = tiled ? 8 : 8 * count,
+}: {
+  jpeg?: number[];
+  jpegTables?: number[];
+  photometric?: number;
+  samplesPerPixel?: number;
+  count?: number;
+  tiled?: boolean;
+  width?: number;
+  height?: number;
+} = {}) {
   const tableSize = count * 4;
   const getEntries = (pixelOffset: number): Entry[] => {
     // A single LONG is stored in the entry instead of in a table
     const offsets = count === 1 ? pixelOffset + 8 : pixelOffset;
-    const byteCounts = count === 1 ? GRAY_JPEG.length : pixelOffset + tableSize;
+    const byteCounts = count === 1 ? jpeg.length : pixelOffset + tableSize;
 
     return [
-      [256, LONG, 1, tiled ? 8 * count : 8],
-      [257, LONG, 1, tiled ? 8 : 8 * count],
+      [256, LONG, 1, width],
+      [257, LONG, 1, height],
       [258, SHORT, 1, 8],
       [259, SHORT, 1, 7],
       [262, SHORT, 1, photometric],
       ...(tiled ? [] : ([[273, LONG, count, offsets]] as Entry[])),
-      [277, SHORT, 1, 1],
+      [277, SHORT, 1, samplesPerPixel],
       ...((tiled
         ? [
             [322, LONG, 1, 8],
@@ -332,23 +362,34 @@ function createGrayJpegTiff({
             [278, LONG, 1, 8],
             [279, LONG, count, byteCounts],
           ]) as Entry[]),
+      ...((samplesPerPixel === 4 && photometric === 2
+        ? [[338, SHORT, 1, 2]]
+        : []) as Entry[]),
+      ...((jpegTables.length > 0
+        ? [
+            [
+              347,
+              UNDEFINED,
+              jpegTables.length,
+              pixelOffset + tableSize * 2 + jpeg.length * count,
+            ],
+          ]
+        : []) as Entry[]),
     ];
   };
   const pixelOffset = 8 + 2 + getEntries(0).length * 12 + 4;
   const tables = Buffer.alloc(tableSize * 2);
 
   for (let i = 0; i < count; i++) {
-    tables.writeUInt32LE(
-      pixelOffset + tables.length + i * GRAY_JPEG.length,
-      i * 4
-    );
-    tables.writeUInt32LE(GRAY_JPEG.length, tableSize + i * 4);
+    tables.writeUInt32LE(pixelOffset + tables.length + i * jpeg.length, i * 4);
+    tables.writeUInt32LE(jpeg.length, tableSize + i * 4);
   }
 
   return createTiff(getEntries, {
     pixels: [
       ...tables,
-      ...Array.from({ length: count }, () => GRAY_JPEG).flat(),
+      ...Array.from({ length: count }, () => jpeg).flat(),
+      ...jpegTables,
     ],
   });
 }
@@ -597,7 +638,7 @@ describe("TIFF", () => {
   ])(
     "decodes a %s grayscale TIFF with JPEG compression",
     async (_, photometric, left, right) => {
-      const image = await jimp.read(createGrayJpegTiff({ photometric }));
+      const image = await jimp.read(createJpegTiff({ photometric }));
 
       for (let y = 0; y < 8; y++) {
         for (let x = 0; x < 8; x++) {
@@ -611,7 +652,7 @@ describe("TIFF", () => {
     ["strips", false],
     ["tiles", true],
   ])("decodes a grayscale TIFF with JPEG compressed %s", async (_, tiled) => {
-    const image = await jimp.read(createGrayJpegTiff({ count: 2, tiled }));
+    const image = await jimp.read(createJpegTiff({ count: 2, tiled }));
 
     expect(image.width).toBe(tiled ? 16 : 8);
     expect(image.height).toBe(tiled ? 8 : 16);
@@ -619,6 +660,58 @@ describe("TIFF", () => {
     image.scan((x, y) => {
       expect(image.getPixelColor(x, y)).toBe(
         x % 8 < 4 ? 0x000000ff : 0xffffffff
+      );
+    });
+  });
+
+  test.each([
+    ["CMYK", 5, 0x00ffffff, 0x7f007fff],
+    ["RGBA", 2, 0xff000000, 0x00ff0080],
+  ])(
+    "decodes a %s TIFF with JPEG compression",
+    async (_, photometric, left, right) => {
+      const options = {
+        jpeg: FOUR_SAMPLE_JPEG,
+        photometric,
+        samplesPerPixel: 4,
+      };
+
+      for (const tiff of [
+        createJpegTiff(options),
+        // The last strip has fewer rows, and the last tile fewer columns
+        createJpegTiff({ ...options, count: 2, height: 13 }),
+        createJpegTiff({ ...options, count: 2, tiled: true, width: 13 }),
+      ]) {
+        const image = await jimp.read(tiff);
+
+        image.scan((x, y) => {
+          expect(image.getPixelColor(x, y)).toBe(x % 8 < 4 ? left : right);
+        });
+      }
+    }
+  );
+
+  test("decodes a CMYK TIFF with JPEG strips that share their tables", async () => {
+    // The quantization table comes right after the 2 bytes of the start marker
+    const tableEnd = 2 + 69;
+    const image = await jimp.read(
+      createJpegTiff({
+        jpeg: [
+          ...FOUR_SAMPLE_JPEG.slice(0, 2),
+          ...FOUR_SAMPLE_JPEG.slice(tableEnd),
+        ],
+        jpegTables: [...FOUR_SAMPLE_JPEG.slice(0, tableEnd), 0xff, 0xd9],
+        photometric: 5,
+        samplesPerPixel: 4,
+        count: 2,
+      })
+    );
+
+    expect(image.height).toBe(16);
+
+    image.scan((x, y) => {
+      expect(image.getPixelColor(x, y)).toBe(
+        x % 8 < 4 ? 0x00ffffff : 0x7f007fff
       );
     });
   });
