@@ -1,3 +1,62 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from new contributors! :tada:
+
+Thanks for all your work!
+
+:heart: Likheet Shetty ([@likheetshetty](https://github.com/likheetshetty))
+
+:heart: Marcello Costagliola ([@namespaceMarcello](https://github.com/namespaceMarcello))
+
+#### 🚀 Enhancement
+
+- fix(core): flatten partly transparent pixels in JPEG and BMP output [#1604](https://github.com/jimp-dev/jimp/pull/1604) ([@likheetshetty](https://github.com/likheetshetty))
+- Limit the size and time of downloads in Jimp.read and Jimp.readFrames [#1609](https://github.com/jimp-dev/jimp/pull/1609) ([@namespaceMarcello](https://github.com/namespaceMarcello) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### 🐛 Bug Fix
+
+- fix(core): read the original pixels when composite's source overlaps its base [#1598](https://github.com/jimp-dev/jimp/pull/1598) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 3
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Likheet Shetty ([@likheetshetty](https://github.com/likheetshetty))
+- Marcello Costagliola ([@namespaceMarcello](https://github.com/namespaceMarcello))
+
+---
+
+# v2.3.1 (Sun Dec 13 2026)
+
+:tada: This release contains work from new contributors! :tada:
+
+Thanks for all your work!
+
+:heart: null[@oomerevren](https://github.com/oomerevren)
+
+:heart: null[@oomerevren-beep](https://github.com/oomerevren-beep)
+
+#### 🐛 Bug Fix
+
+- Cut the install size in half [#1583](https://github.com/jimp-dev/jimp/pull/1583) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Read an animation's ICC profile once in fromBufferFrames [#1582](https://github.com/jimp-dev/jimp/pull/1582) ([@Shrusti-pk](https://github.com/Shrusti-pk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### 📝 Documentation
+
+- Document the Jimp constructor options in JSDoc [#1586](https://github.com/jimp-dev/jimp/pull/1586) ([@oomerevren](https://github.com/oomerevren) [@oomerevren-beep](https://github.com/oomerevren-beep))
+
+#### Authors: 4
+
+- [@oomerevren-beep](https://github.com/oomerevren-beep)
+- [@oomerevren](https://github.com/oomerevren)
+- [@Shrusti-pk](https://github.com/Shrusti-pk)
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+---
+
 # v2.3.0 (Fri Dec 04 2026)
 
 #### ⚠️ Pushed to `main`

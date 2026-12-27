@@ -17,7 +17,7 @@ It's the usual starting point: give it a file path, a URL or the bytes of an ima
 ```ts title="read.d.ts"
 Jimp.read(
   url: string | Buffer | ArrayBuffer | ArrayBufferView | Blob,
-  options?: ReadOptions & DecodeOptions,
+  options?: ReadOptions & ReadUrlOptions & DecodeOptions,
 ): Promise<Jimp>
 ```
 
@@ -28,16 +28,18 @@ Jimp.read(
 | Parameter | Type                                                          | Default  | Description                                                                                                                                                         |
 | --------- | ------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `url`     | `string \| Buffer \| ArrayBuffer \| ArrayBufferView \| Blob` | required | A file path (Node only), an `http:`, `https:`, `data:` or `blob:` URL, or the encoded image bytes. `ArrayBufferView` covers `Uint8Array`, its subarrays and `DataView`. |
-| `options` | `object`                                                      | none     | [`exifRotate`](#options), plus decode options keyed by MIME type.                                                                                                  |
+| `options` | `object`                                                      | none     | [`exifRotate`, `maxBytes` and `timeout`](#options), plus decode options keyed by MIME type.                                                                         |
 
 ## Options
 
 | Option         | Type      | Default | Description                                                                                                                                                                |
 | -------------- | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `exifRotate`   | `boolean` | `true`  | Rotate and flip a JPEG's pixels to match its EXIF orientation. Pass `false` to keep the pixels as stored. See [EXIF](/jimp/guides/exif/#turning-auto-rotation-off).       |
+| `maxBytes`     | `number`  | none    | The largest file to download from a URL, in bytes. The download stops as soon as it's over the limit.                                                                      |
+| `timeout`      | `number`  | none    | How long the whole download from a URL can take, in milliseconds.                                                                                                          |
 | `"<mime type>"` | `object`  | none    | Options for one format's decoder, such as `"image/jpeg": { maxResolutionInMP: 200 }`. See [Reading Large Images](/jimp/guides/reading-large-images/) for each format's. |
 
-The type of the options object is `ReadOptions` (the `exifRotate` part, exported from `jimp`) combined with the decode options of each format your Jimp class has.
+The type of the options object is `ReadOptions` (`exifRotate`) and `ReadUrlOptions` (`maxBytes` and `timeout`), both exported from `jimp`, combined with the decode options of each format your Jimp class has.
 
 ## Example
 
@@ -60,6 +62,17 @@ await image.write("photo-small.png");
 ```ts title="example.ts"
 const image = await Jimp.read("https://example.com/cat.jpg");
 ```
+
+Jimp sets no limit on how big a download is or how long it takes. If you don't control the server, set both:
+
+```ts title="example.ts"
+const image = await Jimp.read("https://example.com/cat.jpg", {
+  maxBytes: 20 * 1024 * 1024,
+  timeout: 10_000,
+});
+```
+
+With a `fetch` polyfill whose `body` isn't a web stream, such as `node-fetch`, the whole file is downloaded before its size is checked, unless its `Content-Length` is already over the limit.
 
 ### Read bytes you already have
 
@@ -127,7 +140,7 @@ Add WebP, AVIF, JPEG XL, JPEG 2000, SVG and others with a [custom Jimp](/jimp/gu
 - **The color profile is kept.** An ICC profile in a JPEG, PNG, WebP or JPEG 2000 (JP2 or JPX) file is stored on `image.iccProfile`, and `image.colorSpace` tells you which space the pixels are in. See [Color Spaces](/jimp/guides/color-spaces/).
 - **GIF, PNG, TIFF and ICO read one image.** Animated GIFs and multi-page TIFFs load only their first frame or page, and animated PNGs the image viewers without APNG support show; use [`Jimp.readFrames`](/jimp/methods/read-frames/) for all of them. An ICO loads its largest image unless you pass the `size` or `index` option.
 - **Decode options are per format.** Only the options for the detected MIME type reach the decoder, so you can pass options for several formats at once.
-- **Errors.** In Node, a path that doesn't exist throws Node's own error, such as `ENOENT: no such file or directory, open 'photos/typo.jpg'`. Paths are relative to the current working directory, not to the script. A URL that can't be fetched throws `Could not load Buffer from URL: <url>`, and a server error throws `HTTP Status 404 for url <url>`. Bytes in an unknown format throw `Could not find MIME for Buffer`, and a known format that your Jimp can't decode (such as WebP with the default `jimp` package) throws `Mime type image/webp does not support decoding`.
+- **Errors.** In Node, a path that doesn't exist throws Node's own error, such as `ENOENT: no such file or directory, open 'photos/typo.jpg'`. Paths are relative to the current working directory, not to the script. A URL that can't be fetched throws `Could not load Buffer from URL: <url>`, and a server error throws `HTTP Status 404 for url <url>`. A download over a limit throws `The file at <url> is over the limit of <n> bytes set by maxBytes` or `Fetching <url> took longer than the <n> ms set by timeout`. Bytes in an unknown format throw `Could not find MIME for Buffer`, and a known format that your Jimp can't decode (such as WebP with the default `jimp` package) throws `Mime type image/webp does not support decoding`.
 - **Added in 2.0:** the `exifRotate` option, and `Uint8Array`, other `ArrayBufferView`s and `Blob`s as input. Before, they were mistaken for URLs.
 - **Changed in 2.0:** per-format decode options are used for file paths and buffers too. Before, they only reached the decoder when reading a URL.
 - **Changed in 2.0:** in Node, only `http:`, `https:`, `data:` and `blob:` URLs are fetched, and any other string is read as a file. Before, a path that didn't exist was fetched as a URL and threw `Could not load Buffer from URL`.

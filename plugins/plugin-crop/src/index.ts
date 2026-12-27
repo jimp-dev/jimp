@@ -70,6 +70,7 @@ function getAutocropRect<I extends JimpClass>(
     : AutocropComplexOptionsSchema.parse(options);
   const w = image.bitmap.width;
   const h = image.bitmap.height;
+  const { data } = image.bitmap;
   const minPixelsPerSide = 1; // to avoid cropping completely the image, resulting in an invalid 0 sized image
 
   // i.e. north and south / east and west are cropped by the same value
@@ -91,6 +92,19 @@ function getAutocropRect<I extends JimpClass>(
   // scan each side for same color borders
   const rgba1 = intToRGBA(image.getPixelColor(0, 0));
 
+  /** Whether a pixel is too distant from the border color to be cropped */
+  const isContent = (x: number, y: number) => {
+    const color = data.readUInt32BE((w * y + x) << 2);
+    const rgba2 = {
+      r: color >>> 24,
+      g: (color >>> 16) & 0xff,
+      b: (color >>> 8) & 0xff,
+      a: color & 0xff,
+    };
+
+    return borderColorDiff(rgba1, rgba2) > tolerance;
+  };
+
   let northPixelsToCrop = 0;
   let eastPixelsToCrop = 0;
   let southPixelsToCrop = 0;
@@ -100,10 +114,7 @@ function getAutocropRect<I extends JimpClass>(
   if (!ignoreSides.north) {
     north: for (let y = 0; y < h - minPixelsPerSide; y++) {
       for (let x = 0; x < w; x++) {
-        const colorXY = image.getPixelColor(x, y);
-        const rgba2 = intToRGBA(colorXY);
-
-        if (borderColorDiff(rgba1, rgba2) > tolerance) {
+        if (isContent(x, y)) {
           // this pixel is too distant from the first one: abort this side scan
           break north;
         }
@@ -118,10 +129,7 @@ function getAutocropRect<I extends JimpClass>(
   if (!ignoreSides.west) {
     west: for (let x = 0; x < w - minPixelsPerSide; x++) {
       for (let y = 0 + northPixelsToCrop; y < h; y++) {
-        const colorXY = image.getPixelColor(x, y);
-        const rgba2 = intToRGBA(colorXY);
-
-        if (borderColorDiff(rgba1, rgba2) > tolerance) {
+        if (isContent(x, y)) {
           // this pixel is too distant from the first one: abort this side scan
           break west;
         }
@@ -140,10 +148,7 @@ function getAutocropRect<I extends JimpClass>(
       y--
     ) {
       for (let x = w - eastPixelsToCrop - 1; x >= 0; x--) {
-        const colorXY = image.getPixelColor(x, y);
-        const rgba2 = intToRGBA(colorXY);
-
-        if (borderColorDiff(rgba1, rgba2) > tolerance) {
+        if (isContent(x, y)) {
           // this pixel is too distant from the first one: abort this side scan
           break south;
         }
@@ -162,10 +167,7 @@ function getAutocropRect<I extends JimpClass>(
       x--
     ) {
       for (let y = h - 1; y >= 0 + northPixelsToCrop; y--) {
-        const colorXY = image.getPixelColor(x, y);
-        const rgba2 = intToRGBA(colorXY);
-
-        if (borderColorDiff(rgba1, rgba2) > tolerance) {
+        if (isContent(x, y)) {
           // this pixel is too distant from the first one: abort this side scan
           break east;
         }

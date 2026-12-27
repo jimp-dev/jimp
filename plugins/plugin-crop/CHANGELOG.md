@@ -1,3 +1,30 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from new contributors! :tada:
+
+Thanks for all your work!
+
+:heart: Felipe ([@felipe1fan](https://github.com/felipe1fan))
+
+:heart: Andy Zhang ([@ChinesePrince07](https://github.com/ChinesePrince07))
+
+#### 🐛 Bug Fix
+
+- Make autocrop 2 to 4 times faster [#1602](https://github.com/jimp-dev/jimp/pull/1602) ([@felipe1fan](https://github.com/felipe1fan))
+- fix(utils): keep colorDiff within its documented range [#1587](https://github.com/jimp-dev/jimp/pull/1587) ([@ChinesePrince07](https://github.com/ChinesePrince07) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 3
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Andy Zhang ([@ChinesePrince07](https://github.com/ChinesePrince07))
+- Felipe ([@felipe1fan](https://github.com/felipe1fan))
+
+---
+
 # v2.1.0 (Tue Nov 24 2026)
 
 #### 📝 Documentation

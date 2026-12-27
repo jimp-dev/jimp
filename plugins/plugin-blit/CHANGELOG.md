@@ -1,3 +1,24 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from a new contributor! :tada:
+
+Thank you, Shivanand Verma ([@starkbbk](https://github.com/starkbbk)), for all your work!
+
+#### 🐛 Bug Fix
+
+- fix(plugin-blit): preserve source pixels during overlapping blits [#1593](https://github.com/jimp-dev/jimp/pull/1593) ([@starkbbk](https://github.com/starkbbk) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 2
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Shivanand Verma ([@starkbbk](https://github.com/starkbbk))
+
+---
+
 # v2.1.0 (Tue Nov 24 2026)
 
 #### 📝 Documentation

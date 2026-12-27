@@ -1,6 +1,6 @@
 {
   "name": "@jimp/js-ico",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "files": [
     "dist"
   ],
@@ -61,7 +61,7 @@
     "@jimp/js-png": "workspace:*",
     "@jimp/plugin-resize": "workspace:*",
     "@jimp/types": "workspace:*",
-    "bmp-ts": "^1.2.0",
+    "bmp-ts": "^1.2.1",
     "buffer": "^6.0.3"
   },
   "publishConfig": {

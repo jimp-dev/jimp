@@ -214,6 +214,7 @@ Like CSS flex items, nodes don't shrink smaller than their content:
 - Text in a row doesn't get narrower than its longest word, so words aren't broken; if they can't fit, the text overflows. In a column, text is as wide as the column, and a word wider than that is broken like [`print`](/jimp/methods/print/) breaks it.
 - An image doesn't get smaller than its size.
 - A box doesn't get smaller than what's in it: its children side by side in a row, or the biggest of them in a column.
+- A box with an `aspectRatio` doesn't get smaller than the ratio makes it, so a square stays square.
 
 A node with a size still shrinks as far as its content allows, so an empty box with a `width` shrinks all the way. Set `minWidth: 0` (or `minHeight: 0` in a column) to let a node shrink past its content, and `shrink: 0` to stop it shrinking at all. A box with `overflow: "hidden"` can always shrink, since its content is clipped.
 

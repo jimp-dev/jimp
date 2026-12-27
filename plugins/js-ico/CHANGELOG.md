@@ -1,3 +1,25 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from a new contributor! :tada:
+
+Thank you, null[@firmansyahgavine](https://github.com/firmansyahgavine), for all your work!
+
+#### 🐛 Bug Fix
+
+- fix(js-bmp): decode 16-bit BMP endpoints as 0 and 255 (#1592) [#1601](https://github.com/jimp-dev/jimp/pull/1601) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Default maxResolutionInMP to 100 for PNG, APNG and ICO [#1596](https://github.com/jimp-dev/jimp/pull/1596) ([@firmansyahgavine](https://github.com/firmansyahgavine) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 2
+
+- [@firmansyahgavine](https://github.com/firmansyahgavine)
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+---
+
 # v2.2.0 (Wed Nov 25 2026)
 
 #### 🚀 Enhancement

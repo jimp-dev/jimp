@@ -1,5 +1,6 @@
 import { Buffer } from "buffer";
 import {
+  clampRegion,
   clone,
   ColorSpace,
   cssColorToHex,
@@ -120,34 +121,102 @@ const GradientMapOptionsSchema = z.union([
  */
 export type GradientMapOptions = z.infer<typeof GradientMapOptionsSchema>;
 
-function applyKernel(
-  image: JimpClass,
-  kernel: number[][],
-  x: number,
-  y: number,
+/**
+ * The byte offset of each row or column that a kernel can reach, or -1 for one
+ * that `Edge.CROP` leaves out. Cell `k` of a kernel at `position` reads
+ * `offsets[position + k]`.
+ */
+function getOffsets(
+  length: number,
+  stride: number,
+  kernelLength: number,
+  edgeHandling: Edge,
 ) {
-  const value = [0, 0, 0, 0] as [number, number, number, number];
+  const origin = Math.floor((kernelLength - 1) / 2);
+  const offsets = new Int32Array(length + kernelLength - 1);
+
+  for (let i = 0; i < offsets.length; i++) {
+    let position = i - origin;
+
+    if (edgeHandling === Edge.EXTEND) {
+      position = Math.min(Math.max(position, 0), length - 1);
+    } else if (edgeHandling === Edge.WRAP) {
+      position = ((position % length) + length) % length;
+    }
+
+    offsets[i] = position >= 0 && position < length ? position * stride : -1;
+  }
+
+  return offsets;
+}
+
+/**
+ * Returns a function that sums the pixels around x and y, weighted by the
+ * kernel. It returns the same array each time, so read it before the next call.
+ *
+ * `order` is the order of the additions. It can change the rounding of the sum,
+ * so each method keeps the order that it always had.
+ */
+function createKernelSum(
+  { bitmap }: JimpClass,
+  kernel: number[][],
+  order: "by-row" | "by-column",
+  edgeHandling = Edge.EXTEND,
+) {
+  const { data, width, height } = bitmap;
   const rows = kernel.length;
   const cols = kernel[0]!.length;
-  const originY = Math.floor((rows - 1) / 2);
-  const originX = Math.floor((cols - 1) / 2);
+  const rowOffsets = getOffsets(height, width * 4, rows, edgeHandling);
+  const colOffsets = getOffsets(width, 4, cols, edgeHandling);
 
-  // kernel[ky][kx] weights the pixel kx - originX across and ky - originY
-  // down, the same as `convolution`. The x-outer loop order keeps the sums
-  // bit-identical to before for symmetric kernels.
-  for (let kx = 0; kx < cols; kx += 1) {
-    for (let ky = 0; ky < rows; ky += 1) {
-      const idx = image.getPixelIndex(x + kx - originX, y + ky - originY);
-      const weight = kernel[ky]![kx]!;
+  const weights: number[] = [];
+  const kxs: number[] = [];
+  const kys: number[] = [];
 
-      value[0] += image.bitmap.data[idx]! * weight;
-      value[1] += image.bitmap.data[idx + 1]! * weight;
-      value[2] += image.bitmap.data[idx + 2]! * weight;
-      value[3] += image.bitmap.data[idx + 3]! * weight;
+  for (let i = 0; i < rows * cols; i++) {
+    const ky = order === "by-row" ? Math.floor(i / cols) : i % rows;
+    const kx = order === "by-row" ? i % cols : Math.floor(i / rows);
+    const weight = kernel[ky]![kx]!;
+
+    if (weight !== 0) {
+      weights.push(weight);
+      kxs.push(kx);
+      kys.push(ky);
     }
   }
 
-  return value;
+  const sum = new Float64Array(4);
+
+  return (x: number, y: number) => {
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let a = 0;
+
+    for (let i = 0; i < weights.length; i++) {
+      const colOffset = colOffsets[x + kxs[i]!]!;
+      const rowOffset = rowOffsets[y + kys[i]!]!;
+
+      if (colOffset === -1 || rowOffset === -1) {
+        continue;
+      }
+
+      const idx = rowOffset + colOffset;
+      const weight = weights[i]!;
+
+      r += data[idx]! * weight;
+      g += data[idx + 1]! * weight;
+      b += data[idx + 2]! * weight;
+      a += data[idx + 3]! * weight;
+    }
+
+    sum[0] = r;
+    sum[1] = g;
+    sum[2] = b;
+    sum[3] = a;
+
+    return sum;
+  };
 }
 
 /*
@@ -1286,85 +1355,14 @@ export const methods = {
       : ({ kernel: parsed } as ConvolutionComplexOptions);
 
     const newData = Buffer.from(image.bitmap.data);
-    const kRows = kernel.length;
-    const kCols = kernel[0]!.length;
-    // The origin is at floor((size - 1) / 2), so an even-sized kernel has one
-    // more row/column after the origin than before it
-    const rowIni = -Math.floor((kRows - 1) / 2);
-    const colIni = -Math.floor((kCols - 1) / 2);
-    const rowEnd = kRows - 1 + rowIni;
-    const colEnd = kCols - 1 + colIni;
-
-    let weight;
-    let rSum;
-    let gSum;
-    let bSum;
-    let ri;
-    let gi;
-    let bi;
-    let xi;
-    let yi;
-    let idxi;
+    const getSum = createKernelSum(image, kernel, "by-row", edgeHandling);
 
     image.scan((x, y, idx) => {
-      bSum = 0;
-      gSum = 0;
-      rSum = 0;
+      const sum = getSum(x, y);
 
-      for (let row = rowIni; row <= rowEnd; row++) {
-        for (let col = colIni; col <= colEnd; col++) {
-          xi = x + col;
-          yi = y + row;
-          weight = kernel[row - rowIni]![col - colIni]!;
-          idxi = image.getPixelIndex(xi, yi, edgeHandling);
-
-          if (idxi === -1) {
-            bi = 0;
-            gi = 0;
-            ri = 0;
-          } else {
-            ri = image.bitmap.data[idxi + 0]!;
-            gi = image.bitmap.data[idxi + 1]!;
-            bi = image.bitmap.data[idxi + 2]!;
-          }
-
-          rSum += weight * ri;
-          gSum += weight * gi;
-          bSum += weight * bi;
-        }
-      }
-
-      rSum = rSum / divisor + bias;
-      gSum = gSum / divisor + bias;
-      bSum = bSum / divisor + bias;
-
-      if (rSum < 0) {
-        rSum = 0;
-      }
-
-      if (gSum < 0) {
-        gSum = 0;
-      }
-
-      if (bSum < 0) {
-        bSum = 0;
-      }
-
-      if (rSum > 255) {
-        rSum = 255;
-      }
-
-      if (gSum > 255) {
-        gSum = 255;
-      }
-
-      if (bSum > 255) {
-        bSum = 255;
-      }
-
-      newData[idx + 0] = rSum;
-      newData[idx + 1] = gSum;
-      newData[idx + 2] = bSum;
+      newData[idx] = Math.round(limit255(sum[0]! / divisor + bias));
+      newData[idx + 1] = Math.round(limit255(sum[1]! / divisor + bias));
+      newData[idx + 2] = Math.round(limit255(sum[2]! / divisor + bias));
     });
 
     image.bitmap.data = newData;
@@ -1425,19 +1423,41 @@ export const methods = {
       [1 / 16, 2 / 16, 1 / 16],
     ];
 
-    const source = clone(image);
+    const { data, width } = image.bitmap;
+    const region = clampRegion(image, x, y, w, h);
+    const rowLength = region.w * 4;
+    const getSum = createKernelSum(clone(image), kernel, "by-column");
+    let color!: Float64Array;
+    let lastBlockY = -1;
 
-    scan(source, x, y, w, h, (xx, yx, idx) => {
-      xx = size * Math.floor(xx / size);
-      yx = size * Math.floor(yx / size);
+    for (let row = region.y; row < region.y + region.h; row++) {
+      const rowStart = (row * width + region.x) * 4;
+      const blockY = Math.round(size * Math.floor(row / size));
 
-      const value = applyKernel(source, kernel, xx, yx);
+      if (blockY === lastBlockY) {
+        const rowAbove = rowStart - width * 4;
+        data.copyWithin(rowStart, rowAbove, rowAbove + rowLength);
+        continue;
+      }
 
-      image.bitmap.data[idx] = value[0]!;
-      image.bitmap.data[idx + 1] = value[1]!;
-      image.bitmap.data[idx + 2] = value[2]!;
-      image.bitmap.data[idx + 3] = value[3]!;
-    });
+      lastBlockY = blockY;
+      let lastBlockX = -1;
+      let idx = rowStart;
+
+      for (let col = region.x; col < region.x + region.w; col++) {
+        const blockX = Math.round(size * Math.floor(col / size));
+
+        if (blockX !== lastBlockX) {
+          color = getSum(blockX, blockY);
+          lastBlockX = blockX;
+        }
+
+        data[idx++] = Math.round(color[0]!);
+        data[idx++] = Math.round(color[1]!);
+        data[idx++] = Math.round(color[2]!);
+        data[idx++] = Math.round(color[3]!);
+      }
+    }
 
     return image;
   },
@@ -1520,17 +1540,19 @@ export const methods = {
       ? parsed
       : ({ kernel: parsed } as ConvoluteComplexOptions);
 
+    const { data } = image.bitmap;
     const source = clone(image);
+    const getSum = createKernelSum(source, kernel, "by-column");
 
-    scan(source, x, y, w, h, (xx, yx, idx) => {
-      const value = applyKernel(source, kernel, xx, yx);
+    scan(source, x, y, w, h, (xx, yy, idx) => {
+      const sum = getSum(xx, yy);
 
-      image.bitmap.data[idx] = limit255(value[0]! / divisor + bias);
-      image.bitmap.data[idx + 1] = limit255(value[1]! / divisor + bias);
-      image.bitmap.data[idx + 2] = limit255(value[2]! / divisor + bias);
+      data[idx] = Math.round(limit255(sum[0]! / divisor + bias));
+      data[idx + 1] = Math.round(limit255(sum[1]! / divisor + bias));
+      data[idx + 2] = Math.round(limit255(sum[2]! / divisor + bias));
 
       if (!preserveAlpha) {
-        image.bitmap.data[idx + 3] = limit255(value[3]! / divisor);
+        data[idx + 3] = Math.round(limit255(sum[3]! / divisor));
       }
     });
 

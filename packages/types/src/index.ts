@@ -63,6 +63,11 @@ export interface Format<
   EncodeFramesOptions extends Record<string, any> | undefined = undefined,
 > {
   mime: Mime;
+  /**
+   * Whether the format stores alpha. Unless it's `true`, images are drawn over
+   * their `background` before `encode`. With `false` the result is also made
+   * opaque, by drawing it over black.
+   */
   hasAlpha?: boolean;
   /**
    * Recognises the format's encoded data, for formats `file-type` can't

@@ -1,3 +1,24 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from a new contributor! :tada:
+
+Thank you, Felipe ([@felipe1fan](https://github.com/felipe1fan)), for all your work!
+
+#### 🐛 Bug Fix
+
+- Make blur about 3 to 6 times faster [#1588](https://github.com/jimp-dev/jimp/pull/1588) ([@felipe1fan](https://github.com/felipe1fan) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 2
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Felipe ([@felipe1fan](https://github.com/felipe1fan))
+
+---
+
 # v2.2.0 (Wed Nov 25 2026)
 
 #### 🚀 Enhancement

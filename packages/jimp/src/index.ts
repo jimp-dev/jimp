@@ -263,6 +263,7 @@ export type {
   JimpSimpleConstructorOptions,
   ColorSpaceName,
   ReadOptions,
+  ReadUrlOptions,
   ReadFramesOptions,
   JimpFrame,
   JimpFrames,

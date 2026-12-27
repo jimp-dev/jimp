@@ -63,7 +63,7 @@ Drag the slider to change `f`. Transparent areas show the background through the
 
 - **Same as `opacity(1 - f)`.** `fade` calls [`opacity`](/jimp/methods/opacity/) with `1 - f`, so `fade(0.3)` and `opacity(0.7)` give identical results. Pick whichever reads better.
 - **Relative to the current alpha.** A pixel with alpha `200` faded by `0.3` ends up at `140`. Already transparent pixels stay transparent.
-- **Colors are unchanged.** Only alpha changes, so the effect is lost if you save to a format without transparency, such as JPEG.
+- **Colors are unchanged.** Only alpha changes. A format without transparency, such as JPEG, is drawn over `image.background`, so the image fades towards that color there: black unless you set it.
 - **Errors.** An `f` that isn't a number throws `f must be a number`. A value outside `0` to `1` throws `f must be a number from 0 to 1`.
 
 ## Related

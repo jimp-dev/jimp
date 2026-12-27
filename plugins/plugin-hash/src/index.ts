@@ -129,9 +129,8 @@ function blurhashBitmap(image: JimpClass) {
   const background = intToRGBA(image.background);
   const backgroundAlpha = background.a / 255;
 
-  // Source over the background, as `getBuffer` does for formats without
-  // alpha. With the default, transparent background, partly transparent
-  // pixels keep their colour and fully transparent ones are black.
+  // Source over the background over black, as `getBuffer` does for formats
+  // that can't store alpha
   for (let i = 0; i < data.length; i += 4) {
     const alpha = data[i + 3]! / 255;
 
@@ -139,14 +138,10 @@ function blurhashBitmap(image: JimpClass) {
       continue;
     }
 
-    const a = backgroundAlpha + alpha - backgroundAlpha * alpha;
     const over = (value: number, backgroundValue: number) =>
-      a === 0
-        ? 0
-        : Math.round(
-            (value * alpha + backgroundValue * backgroundAlpha * (1 - alpha)) /
-              a,
-          );
+      Math.round(
+        value * alpha + backgroundValue * backgroundAlpha * (1 - alpha),
+      );
 
     data[i] = over(data[i]!, background.r);
     data[i + 1] = over(data[i + 1]!, background.g);

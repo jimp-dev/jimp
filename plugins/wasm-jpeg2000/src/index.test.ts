@@ -159,5 +159,15 @@ describe("WASM JPEG 2000", () => {
 
       expect(decoded.getPixelColor(0, 0).toString(16)).toBe("ff7f7fff");
     });
+
+    test("flattens transparency onto black by default", async () => {
+      const jimp = new Jimp({ width: 2, height: 2, color: 0xff000080 });
+
+      jimp.background = 0x00000000;
+
+      const decoded = await Jimp.read(await jimp.getBuffer("image/jp2"));
+
+      expect(decoded.getPixelColor(0, 0).toString(16)).toBe("800000ff");
+    });
   });
 });

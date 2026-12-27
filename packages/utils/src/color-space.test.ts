@@ -209,6 +209,26 @@ describe("cssColorToHex", () => {
     expect(cssColorToHex("COLOR(Display-P3 0 0 0 / 0.25)")).toBe(0x00000040);
   });
 
+  test.each([
+    ["rgb(255 0 0 / 0.5)", 0xff000080],
+    ["rgb(255 0 0 / 50%)", 0xff000080],
+    ["rgb(255 0 0/.5)", 0xff000080],
+    ["rgba(255 0 0 / 0.5)", 0xff000080],
+    ["rgb(255, 0, 0, 0.5)", 0xff000080],
+    ["rgba(255, 0, 0, 50%)", 0xff000080],
+    ["rgb(100% 0% 0% / 50%)", 0xff000080],
+    [" RGB( 255 0 0 / 0 ) ", 0xff000000],
+    ["hsl(120 100% 50% / 0.5)", 0x00ff0080],
+    ["hsl(120, 100%, 50%, 0.5)", 0x00ff0080],
+    ["hsla(120, 100%, 50%, 50%)", 0x00ff0080],
+  ])("reads the alpha of %s", (color, expected) => {
+    expect(cssColorToHex(color)).toBe(expected);
+  });
+
+  test("reads space separated alpha in another colour space", () => {
+    expect(cssColorToHex("rgb(255 0 0 / 50%)", DISPLAY_P3)).toBe(0xea332380);
+  });
+
   test("throws for invalid colors", () => {
     expect(() => cssColorToHex("notacolor")).toThrow(
       'Invalid color "notacolor"',
@@ -222,6 +242,12 @@ describe("cssColorToHex", () => {
     );
     expect(() => cssColorToHex("color(display-p3 foo 0 0)")).toThrow(
       'Invalid color "color(display-p3 foo 0 0)": bad channel "foo"',
+    );
+    expect(() => cssColorToHex("rgb(255 0 0 / foo)")).toThrow(
+      'Invalid color "rgb(255 0 0 / foo)": bad channel "foo"',
+    );
+    expect(() => cssColorToHex("rgb(red 0 0 / 50%)")).toThrow(
+      'Invalid color "rgb(red 0 0 / 50%)"',
     );
   });
 });

@@ -1,3 +1,46 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from new contributors! :tada:
+
+Thanks for all your work!
+
+:heart: Likheet Shetty ([@likheetshetty](https://github.com/likheetshetty))
+
+:heart: Mohammed Kaif ([@smkaif392](https://github.com/smkaif392))
+
+#### 🚀 Enhancement
+
+- fix(core): flatten partly transparent pixels in JPEG and BMP output [#1604](https://github.com/jimp-dev/jimp/pull/1604) ([@likheetshetty](https://github.com/likheetshetty))
+
+#### 🐛 Bug Fix
+
+- fix(js-bmp): decode 16-bit BMP endpoints as 0 and 255 (#1592) [#1601](https://github.com/jimp-dev/jimp/pull/1601) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- fix(js-bmp): don't change the caller's pixels when writing a BMP [#1616](https://github.com/jimp-dev/jimp/pull/1616) ([@smkaif392](https://github.com/smkaif392))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 3
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Likheet Shetty ([@likheetshetty](https://github.com/likheetshetty))
+- Mohammed Kaif ([@smkaif392](https://github.com/smkaif392))
+
+---
+
+# v2.3.1 (Sun Dec 13 2026)
+
+#### 🐛 Bug Fix
+
+- Cut the install size in half [#1583](https://github.com/jimp-dev/jimp/pull/1583) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 1
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+---
+
 # v2.1.0 (Tue Nov 24 2026)
 
 #### 📝 Documentation

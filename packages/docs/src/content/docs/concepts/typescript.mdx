@@ -58,12 +58,13 @@ image.resize(small).color(warm);
 | `PHashOptions`                                                               | [`pHash`](/jimp/methods/phash/)                         |
 | `DiffOptions`, `DiffColor`                                                   | [`diff`](/jimp/methods/diff/)                           |
 | `ReadOptions`                                                                | [`Jimp.read`](/jimp/methods/read/), [`Jimp.fromBuffer`](/jimp/methods/from-buffer/) |
+| `ReadUrlOptions`                                                             | [`Jimp.read`](/jimp/methods/read/), [`Jimp.readFrames`](/jimp/methods/read-frames/) |
 | `ReadFramesOptions`, `JimpFrames`, `JimpFrame`, `FrameInput`, `EncodeGifFramesOptions` | [`Jimp.readFrames`](/jimp/methods/read-frames/), [`Jimp.encodeFrames`](/jimp/methods/encode-frames/), [`Jimp.writeFrames`](/jimp/methods/write-frames/) |
 | `JPEGOptions`, `EncodeOptions` (BMP)                                         | Writing JPEG and BMP                                    |
 | `JimpConstructorOptions`, `JimpSimpleConstructorOptions`, `RawImageData`     | [`new Jimp()`](/jimp/methods/new-jimp/), [`Jimp.fromBitmap`](/jimp/methods/from-bitmap/) |
 | `ColorSpaceName`                                                             | `image.colorSpace`, [`toColorSpace`](/jimp/methods/to-color-space/), the `colorSpace` option of `new Jimp()` |
 
-`ReadOptions` covers the options every format shares, such as `exifRotate`. The read options of a particular `Jimp` class, with each format's decode options added, are `CreateReadOptions<...>` from `@jimp/core`; in most code, `Parameters<typeof Jimp.read>[1]` is simpler.
+`ReadOptions` covers the options every format shares, such as `exifRotate`. The read options of a particular `Jimp` class, with each format's decode options added, are `CreateReadOptions<...>` from `@jimp/core`, and `Jimp.read` takes `ReadUrlOptions` as well; in most code, `Parameters<typeof Jimp.read>[1]` is simpler.
 
 The full list, with every property, is in the [type reference](/jimp/api/readme/).
 

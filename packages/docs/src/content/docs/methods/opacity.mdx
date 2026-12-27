@@ -66,7 +66,7 @@ Drag the slider to change `f`. Transparent areas show the background through the
 ## Notes
 
 - **Multiplies, never adds.** Pixels that are already transparent stay transparent, and `opacity` can't make an image more opaque. To make every pixel fully opaque, use [`opaque`](/jimp/methods/opaque/).
-- **Colors are unchanged.** Only alpha changes. Saving to a format without transparency, such as JPEG, drops the alpha channel again, so the image looks unchanged there.
+- **Colors are unchanged.** Only alpha changes. A format without transparency, such as JPEG, is drawn over `image.background`, so the image fades towards that color there: black unless you set it.
 - **`opacity` or `fade`?** [`fade(f)`](/jimp/methods/fade/) is the same as `opacity(1 - f)`: it says how much to remove instead of how much to keep.
 - **Errors.** An `f` that isn't a number throws `f must be a number`. A value outside `0` to `1` throws `f must be a number from 0 to 1`.
 

@@ -1,3 +1,32 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from new contributors! :tada:
+
+Thanks for all your work!
+
+:heart: Md Naimur Rahman ([@Md-Nrahman](https://github.com/Md-Nrahman))
+
+:heart: Harjot Singh ([@sikhunit10](https://github.com/sikhunit10))
+
+#### 🐛 Bug Fix
+
+- fix(layout): don't shrink boxes below the size their aspectRatio gives [#1614](https://github.com/jimp-dev/jimp/pull/1614) ([@Md-Nrahman](https://github.com/Md-Nrahman))
+- fix(layout): start overflowing children at the start with space-around and space-evenly [#1612](https://github.com/jimp-dev/jimp/pull/1612) ([@Md-Nrahman](https://github.com/Md-Nrahman))
+- fix(layout): match CSS flexbox for min/max, shrink, basis and absolute children [#1599](https://github.com/jimp-dev/jimp/pull/1599) ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- fix(layout): take only part of the space when grow adds up to less than 1 [#1594](https://github.com/jimp-dev/jimp/pull/1594) ([@sikhunit10](https://github.com/sikhunit10) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 3
+
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Harjot Singh ([@sikhunit10](https://github.com/sikhunit10))
+- Md Naimur Rahman ([@Md-Nrahman](https://github.com/Md-Nrahman))
+
+---
+
 # v2.3.0 (Fri Dec 04 2026)
 
 #### 🚀 Enhancement

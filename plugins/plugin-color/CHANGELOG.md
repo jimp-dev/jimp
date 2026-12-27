@@ -1,3 +1,33 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from new contributors! :tada:
+
+Thanks for all your work!
+
+:heart: Alpar Garib ([@alpargarib](https://github.com/alpargarib))
+
+:heart: Chinmay Jha ([@chinmayajha](https://github.com/chinmayajha))
+
+#### 🚀 Enhancement
+
+- fix(plugin-color): round convolution, convolute and pixelate instead of truncating [#1607](https://github.com/jimp-dev/jimp/pull/1607) ([@alpargarib](https://github.com/alpargarib) [@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### 🐛 Bug Fix
+
+- Make pixelate, convolute and convolution much faster [#1606](https://github.com/jimp-dev/jimp/pull/1606) ([@chinmayajha](https://github.com/chinmayajha))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published ([@hipstersmoothie](https://github.com/hipstersmoothie))
+
+#### Authors: 3
+
+- Alpar Garib ([@alpargarib](https://github.com/alpargarib))
+- Andrew Lisowski ([@hipstersmoothie](https://github.com/hipstersmoothie))
+- Chinmay Jha ([@chinmayajha](https://github.com/chinmayajha))
+
+---
+
 # v2.2.0 (Wed Nov 25 2026)
 
 #### 🚀 Enhancement

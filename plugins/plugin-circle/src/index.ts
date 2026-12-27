@@ -43,8 +43,9 @@ export const methods = {
     };
 
     image.scan((x, y, idx) => {
+      // Measure from the middle of the pixel, which covers x to x + 1
       const curR = Math.sqrt(
-        Math.pow(x - center.x, 2) + Math.pow(y - center.y, 2),
+        Math.pow(x + 0.5 - center.x, 2) + Math.pow(y + 0.5 - center.y, 2),
       );
 
       if (radius - curR <= 0.0) {

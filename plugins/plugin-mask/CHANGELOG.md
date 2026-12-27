@@ -1,3 +1,24 @@
+# v2.4.0 (Sat Dec 26 2026)
+
+:tada: This release contains work from a new contributor! :tada:
+
+Thank you, Siyan Zhao ([@loaff123](https://github.com/loaff123)), for all your work!
+
+#### 🐛 Bug Fix
+
+- fix(plugin-mask): read original alpha when a mask overlaps its destination [#1597](https://github.com/jimp-dev/jimp/pull/1597) ([@loaff123](https://github.com/loaff123))
+
+#### ⚠️ Pushed to `main`
+
+- Add the v2.3.1 release commits to main, which weren't pushed when it was published (lisowski54@gmail.com)
+
+#### Authors: 2
+
+- Andrew Lisowski (lisowski54@gmail.com)
+- Siyan Zhao ([@loaff123](https://github.com/loaff123))
+
+---
+
 # v2.1.0 (Tue Nov 24 2026)
 
 #### 📝 Documentation
