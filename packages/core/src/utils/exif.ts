@@ -1,4 +1,5 @@
 import { Buffer } from "buffer";
+import type { ExifData } from "exif-parser";
 
 /**
  * Reads the EXIF block of a JPEG on decode and writes it back on encode.
@@ -311,8 +312,17 @@ export function storeJpegExif(image: object, data: Buffer) {
   }
 }
 
-/** Gives a cloned image the same EXIF data as the original */
+/** Copy both the current orientation and the original EXIF block. */
 export function copyExif(from: object, to: object) {
+  const { _exif } = from as { _exif?: ExifData };
+
+  if (_exif) {
+    (to as { _exif: ExifData })._exif = {
+      ..._exif,
+      tags: { ..._exif.tags },
+    };
+  }
+
   const tiff = rawExif.get(from);
 
   if (tiff) {
