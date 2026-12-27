@@ -1538,11 +1538,10 @@ export function createJimp<
         try {
           result = (this as any)[name](...args);
         } catch (error) {
-          throw editError(
-            i,
-            `Edit ${i} (${name}) failed: ${(error as Error).message}`,
-            error
-          );
+          const message =
+            (error as { message?: string } | null)?.message ?? String(error);
+
+          throw editError(i, `Edit ${i} (${name}) failed: ${message}`, error);
         }
 
         if (result !== this) {

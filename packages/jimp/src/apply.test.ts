@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { createJimp } from "@jimp/core";
+import type { JimpClass } from "@jimp/types";
 import * as crop from "@jimp/plugin-crop";
 import { Jimp, defaultPlugins, type JimpEdit } from "./index.js";
 
@@ -116,6 +117,29 @@ describe("apply", () => {
     expect(error?.cause).toBeInstanceOf(Error);
     expect(error).toHaveProperty("editIndex", 1);
   });
+
+  test.each([null, "bad input"])(
+    "reports the failing edit when a plugin throws %j",
+    (cause) => {
+      const fail = {
+        fail(): JimpClass {
+          throw cause;
+        },
+      };
+      const CustomJimp = createJimp({ plugins: [crop.methods, fail] });
+      const image = new CustomJimp({ width: 2, height: 2 });
+
+      expect(() =>
+        image.apply([["crop", { x: 0, y: 0, w: 1, h: 1 }], ["fail"]]),
+      ).toThrow(
+        expect.objectContaining({
+          editIndex: 1,
+          message: `Edit 1 (fail) failed: ${cause}`,
+          cause,
+        }),
+      );
+    },
+  );
 
   test("errors from the name check have the edit's index too", () => {
     expect(() =>
