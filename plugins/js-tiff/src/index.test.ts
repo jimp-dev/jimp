@@ -176,6 +176,7 @@ function createPlanarTiff({
   compression = 1,
   photometric = 2,
   extraSample,
+  extra = [],
   rowsPerStrip = height,
   tileSize,
   bigEndian = false,
@@ -188,6 +189,7 @@ function createPlanarTiff({
   compression?: number;
   photometric?: number;
   extraSample?: number;
+  extra?: Entry[];
   rowsPerStrip?: number;
   tileSize?: number;
   bigEndian?: boolean;
@@ -234,6 +236,7 @@ function createPlanarTiff({
         ] as Entry[])
       : []),
     ...(extraSample ? ([[338, SHORT, 1, extraSample]] as Entry[]) : []),
+    ...extra,
   ];
   const pixelOffset = 8 + 2 + getEntries(0).length * 12 + 4;
 
@@ -252,6 +255,8 @@ function createGrayTiff({
   bitsPerSample = 8,
   photometric = 1,
   alpha,
+  extra = [],
+  bigEndian,
 }: {
   width: number;
   height: number;
@@ -259,6 +264,8 @@ function createGrayTiff({
   bitsPerSample?: number;
   photometric?: number;
   alpha?: number;
+  extra?: Entry[];
+  bigEndian?: boolean;
 }) {
   return createTiff(
     (pixelOffset) => [
@@ -272,9 +279,26 @@ function createGrayTiff({
       [278, LONG, 1, height],
       [279, LONG, 1, pixels.length],
       ...(alpha === undefined ? [] : ([[338, SHORT, 1, alpha]] as Entry[])),
+      ...extra,
     ],
-    { pixels }
+    { pixels, bigEndian }
   );
+}
+
+/** The SampleFormat of floating point samples */
+const FLOAT_SAMPLES: Entry = [339, SHORT, 1, 3];
+
+/** Write 32 bit float samples as bytes */
+function float32(samples: number[], bigEndian: boolean) {
+  const bytes = Buffer.alloc(samples.length * 4);
+
+  samples.forEach((sample, i) =>
+    bigEndian
+      ? bytes.writeFloatBE(sample, i * 4)
+      : bytes.writeFloatLE(sample, i * 4)
+  );
+
+  return [...bytes];
 }
 
 /** Split 16 bit samples into little endian bytes */
@@ -706,6 +730,93 @@ describe("TIFF", () => {
 
     expect(image.getPixelColor(0, 0)).toBe(0x40608080);
     expect(image.getPixelColor(1, 0)).toBe(0x112233ff);
+  });
+
+  test("decodes a big endian 32 bit float planar TIFF", async () => {
+    const image = await jimp.read(
+      createPlanarTiff({
+        width: 2,
+        height: 1,
+        samplesPerPixel: 3,
+        bitsPerSample: 32,
+        extra: [FLOAT_SAMPLES],
+        bigEndian: true,
+        chunks: [
+          float32([1, 0], true),
+          float32([0, 0.5], true),
+          float32([0, 1], true),
+        ],
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+    expect(image.getPixelColor(1, 0)).toBe(0x00bcffff);
+  });
+
+  describe.each([
+    ["little", false],
+    ["big", true],
+  ])("%s endian 32 bit float samples", (_, bigEndian) => {
+    test("decodes a grayscale TIFF", async () => {
+      const image = await jimp.read(
+        createGrayTiff({
+          width: 3,
+          height: 1,
+          bitsPerSample: 32,
+          extra: [FLOAT_SAMPLES],
+          bigEndian,
+          pixels: float32([0, 0.5, 1], bigEndian),
+        })
+      );
+
+      expect(image.getPixelColor(0, 0)).toBe(0x000000ff);
+      expect(image.getPixelColor(1, 0)).toBe(0x808080ff);
+      expect(image.getPixelColor(2, 0)).toBe(0xffffffff);
+    });
+
+    test("decodes an RGB TIFF", async () => {
+      const image = await jimp.read(
+        createRgbTiff({
+          width: 2,
+          height: 1,
+          bitsPerSample: 32,
+          extra: [FLOAT_SAMPLES],
+          bigEndian,
+          pixels: float32([1, 0, 0, 0, 0.5, 1], bigEndian),
+        })
+      );
+
+      // The colors are gamma corrected
+      expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+      expect(image.getPixelColor(1, 0)).toBe(0x00bcffff);
+    });
+
+    test("clamps samples outside of 0 to 1", async () => {
+      const gray = await jimp.read(
+        createGrayTiff({
+          width: 2,
+          height: 1,
+          bitsPerSample: 32,
+          extra: [FLOAT_SAMPLES],
+          bigEndian,
+          pixels: float32([-0.25, 1.25], bigEndian),
+        })
+      );
+      const rgb = await jimp.read(
+        createRgbTiff({
+          width: 1,
+          height: 1,
+          bitsPerSample: 32,
+          extra: [FLOAT_SAMPLES],
+          bigEndian,
+          pixels: float32([-0.25, 0.5, 1.25], bigEndian),
+        })
+      );
+
+      expect(gray.getPixelColor(0, 0)).toBe(0x000000ff);
+      expect(gray.getPixelColor(1, 0)).toBe(0xffffffff);
+      expect(rgb.getPixelColor(0, 0)).toBe(0x00bcffff);
+    });
   });
 
   test("decodes a planar CMYK TIFF", async () => {
