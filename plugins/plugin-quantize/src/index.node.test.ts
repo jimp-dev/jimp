@@ -170,6 +170,36 @@ describe("palette", () => {
     }
   });
 
+  test.each([
+    [16, 1],
+    [1, 16],
+  ])("samples thin images along the long axis (%i x %i)", (width, height) => {
+    const image = new jimp({ width, height, color: 0xff0000ff });
+    image.scan((x, y) => {
+      if (x >= 12 || y >= 12) image.setPixelColor(0x0000ffff, x, y);
+    });
+
+    expect(image.palette(2, { sampleSize: 4 })).toEqual([
+      { color: 0xff0000ff, weight: 0.75 },
+      { color: 0x0000ffff, weight: 0.25 },
+    ]);
+  });
+
+  test("takes a single sample at the center of a wide image", () => {
+    const image = new jimp({ width: 12, height: 3, color: 0xff0000ff });
+    image.setPixelColor(0x0000ffff, 6, 1);
+
+    expect(image.palette(2, { sampleSize: 1 })).toEqual([
+      { color: 0x0000ffff, weight: 1 },
+    ]);
+  });
+
+  test("finds the dominant color of a long single row by default", () => {
+    const image = new jimp({ width: 40000, height: 1, color: 0xff0000ff });
+
+    expect(image.dominantColor()).toBe(0xff0000ff);
+  });
+
   test("looks at every pixel when sampleSize covers the image", () => {
     const image = new jimp({ width: 200, height: 200, color: 0xff0000ff });
     // The default samples every other pixel, from (1, 1)
