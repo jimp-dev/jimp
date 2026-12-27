@@ -121,15 +121,15 @@ FF-04-04⁷ᶠ 0C-FF-0C⁷ᶠ 02-02-FF⁷ᶠ
 exports[`Callbacks > with fade 1`] = `
 Visualization:
 
-▵▹▿
-◇▫▱
-3▹F
+F8B
+▪▹3
+4▾□
 
 Data:
 
-FF-00-00⁷ᶠ 00-FF-00⁷ᶠ 00-00-FF⁷ᶠ
-FF-FF-00⁷ᶠ 00-FF-FF⁷ᶠ FF-00-FF⁷ᶠ
-FF-00-00³ᶠ 00-FF-00³ᶠ 00-00-FF³ᶠ
+FF-00-00⁸⁰ 00-FF-00⁸⁰ 00-00-FF⁸⁰
+FF-FF-00⁸⁰ 00-FF-FF⁸⁰ FF-00-FF⁸⁰
+FF-00-00⁴⁰ 00-FF-00⁴⁰ 00-00-FF⁴⁰
 `;
 
 exports[`Callbacks > with flip 1`] = `
@@ -191,15 +191,15 @@ Data:
 exports[`Callbacks > with opacity 1`] = `
 Visualization:
 
-▵▹▿
-◇▫▱
-3▹F
+F8B
+▪▹3
+4▾□
 
 Data:
 
-FF-00-00⁷ᶠ 00-FF-00⁷ᶠ 00-00-FF⁷ᶠ
-FF-FF-00⁷ᶠ 00-FF-FF⁷ᶠ FF-00-FF⁷ᶠ
-FF-00-00³ᶠ 00-FF-00³ᶠ 00-00-FF³ᶠ
+FF-00-00⁸⁰ 00-FF-00⁸⁰ 00-00-FF⁸⁰
+FF-FF-00⁸⁰ 00-FF-FF⁸⁰ FF-00-FF⁸⁰
+FF-00-00⁴⁰ 00-FF-00⁴⁰ 00-00-FF⁴⁰
 `;
 
 exports[`Callbacks > with opaque 1`] = `
@@ -269,13 +269,13 @@ AA-AA-2Aᵃᵃ 56-56-D4ᵃᵃ
 exports[`Callbacks > with sepia 1`] = `
 Visualization:
 
-268
-▰▰◆
-▾▪▰
+▪ ▩
+D▸8
+C□1
 
 Data:
 
-64-58-45ᶠᶠ C4-AE-88ᶠᶠ 30-2A-21ᶠᶠ
-FF-FF-CDᶠᶠ F4-D9-A9ᶠᶠ 94-83-66ᶠᶠ
-64-58-45⁷ᶠ C4-AE-88⁷ᶠ 30-2A-21⁷ᶠ
+64-59-45ᶠᶠ C4-AF-88ᶠᶠ 30-2B-21ᶠᶠ
+FF-FF-CEᶠᶠ F4-DA-AAᶠᶠ 94-84-67ᶠᶠ
+64-59-45⁷ᶠ C4-AF-88⁷ᶠ 30-2B-21⁷ᶠ
 `;

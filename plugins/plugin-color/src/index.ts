@@ -919,9 +919,15 @@ export const methods = {
     }
 
     image.scan((_, __, idx) => {
-      image.bitmap.data[idx]! = limit255(image.bitmap.data[idx]! * val);
-      image.bitmap.data[idx + 1]! = limit255(image.bitmap.data[idx + 1]! * val);
-      image.bitmap.data[idx + 2]! = limit255(image.bitmap.data[idx + 2]! * val);
+      image.bitmap.data[idx] = Math.round(
+        limit255(image.bitmap.data[idx]! * val),
+      );
+      image.bitmap.data[idx + 1] = Math.round(
+        limit255(image.bitmap.data[idx + 1]! * val),
+      );
+      image.bitmap.data[idx + 2] = Math.round(
+        limit255(image.bitmap.data[idx + 2]! * val),
+      );
     });
 
     return image;
@@ -1162,8 +1168,7 @@ export const methods = {
     }
 
     image.scan((_, __, idx) => {
-      const v = image.bitmap.data[idx + 3]! * f;
-      image.bitmap.data[idx + 3] = v;
+      image.bitmap.data[idx + 3] = Math.round(image.bitmap.data[idx + 3]! * f);
     });
 
     return image;
@@ -1196,10 +1201,15 @@ export const methods = {
       const green = r * 0.349 + g * 0.686 + b * 0.168;
       const blue = r * 0.272 + g * 0.534 + b * 0.131;
 
-      image.bitmap.data[idx] = (red < 255 ? red : 255) * t + r * (1 - t);
-      image.bitmap.data[idx + 1] =
-        (green < 255 ? green : 255) * t + g * (1 - t);
-      image.bitmap.data[idx + 2] = (blue < 255 ? blue : 255) * t + b * (1 - t);
+      image.bitmap.data[idx] = Math.round(
+        (red < 255 ? red : 255) * t + r * (1 - t),
+      );
+      image.bitmap.data[idx + 1] = Math.round(
+        (green < 255 ? green : 255) * t + g * (1 - t),
+      );
+      image.bitmap.data[idx + 2] = Math.round(
+        (blue < 255 ? blue : 255) * t + b * (1 - t),
+      );
     });
 
     return image;

@@ -104,7 +104,7 @@ These don't throw, but the output is different. Most are fixes for results that 
 - **[`normalize`](/jimp/methods/normalize/)** leaves a channel alone when every pixel has the same value. It used to turn it black.
 - **[`threshold`](/jimp/methods/threshold/) with `autoGreyscale: false`** compares and replaces red, green and blue separately, so colors are kept. It used to compute gray from the red channel alone. With the default `autoGreyscale: true`, output changes slightly because of the `greyscale` rounding.
 - **`color()`'s `saturate`, `desaturate`, `lighten` and `darken`** scale and blend instead of adding a fixed amount. `darken` 30 on pure red now gives `(179, 0, 0)` instead of `(102, 0, 0)`, and `lighten` no longer blows highlights out to white.
-- **[`sepia`](/jimp/methods/sepia/)** computes each channel from the original pixel. Pure red now becomes `(100, 88, 69)`; 1.x gave `(100, 34, 45)`.
+- **[`sepia`](/jimp/methods/sepia/)** computes each channel from the original pixel. Pure red now becomes `(100, 89, 69)`; 1.x gave `(100, 34, 45)`.
 - **[`mask`](/jimp/methods/mask/)** uses luminance for color masks instead of the average of R, G and B, multiplies in the mask's own alpha (transparent mask pixels now hide the image), and rounds. Opaque gray masks on opaque images give the same result as before.
 - **[`convolute`](/jimp/methods/convolute/)** reads its kernel as `kernel[row][col]`, like [`convolution`](/jimp/methods/convolution/). It used to apply every kernel transposed. Symmetric kernels (blur, sharpen, Laplacian) are unaffected; for kernels such as Sobel-x, 1.x gave Sobel-y output. If you transposed a kernel to compensate, undo that.
 

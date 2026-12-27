@@ -12,7 +12,7 @@ describe("sepia", () => {
 
     image.sepia();
 
-    expect(Array.from(image.bitmap.data)).toEqual([100, 88, 69, 255]);
+    expect(Array.from(image.bitmap.data)).toEqual([100, 89, 69, 255]);
   });
 
   test("blends between the original and full sepia", () => {
@@ -22,7 +22,7 @@ describe("sepia", () => {
     expect(image().sepia(0).bitmap).toStrictEqual(image().bitmap);
     // half way between [255, 0, 0] and [100.2, 89.0, 69.4]
     expect(Array.from(image().sepia(0.5).bitmap.data)).toEqual([
-      177, 44, 34, 255,
+      178, 44, 35, 255,
     ]);
   });
 
