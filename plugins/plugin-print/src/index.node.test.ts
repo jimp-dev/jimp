@@ -641,6 +641,30 @@ describe("Write text over image", function () {
 
     test("they are skipped if the font has no ? either", () => {
       expect(measureText(fontWithoutQuestionMark, "AxA")).toBe(8);
+
+      const image = new Jimp({ width: 20, height: 4, color: 0xffffffff });
+      image.print({ font: fontWithoutQuestionMark, x: 0, y: 0, text: "AxA" });
+      expect(inkedColumns(image)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+
+      const aligned = new Jimp({ width: 12, height: 4, color: 0xffffffff });
+      aligned.print({
+        font: fontWithoutQuestionMark,
+        x: 0,
+        y: 0,
+        text: { text: "AxA", alignmentX: HorizontalAlign.RIGHT },
+        maxWidth: 12,
+      });
+      expect(inkedColumns(aligned)).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
+    });
+
+    test("other whitespace is printed and measured as a space", () => {
+      const print = (text: string) => {
+        const image = new Jimp({ width: 20, height: 4, color: 0xffffffff });
+        return inkedColumns(image.print({ font, x: 0, y: 0, text }));
+      };
+
+      expect(measureText(font, "A\u00a0A")).toBe(measureText(font, "A A"));
+      expect(print("A\u00a0A")).toEqual(print("A A"));
     });
 
     test("lines with them wrap at maxWidth", () => {
