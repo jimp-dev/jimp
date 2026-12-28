@@ -189,6 +189,37 @@ describe("sizing", () => {
     ]);
   });
 
+  test("an auto-sized box fits a stretched child with an aspect ratio", async () => {
+    expect(
+      await childBoxes(
+        block({
+          align: "start",
+          children: [
+            block({
+              children: [
+                block({ width: 120, height: 20 }),
+                block({ aspectRatio: 2 }),
+              ],
+            }),
+          ],
+        }),
+        200,
+        200,
+      ),
+    ).toStrictEqual([
+      {
+        x: 0,
+        y: 0,
+        width: 120,
+        height: 80,
+        children: [
+          { x: 0, y: 0, width: 120, height: 20 },
+          { x: 0, y: 20, width: 120, height: 60 },
+        ],
+      },
+    ]);
+  });
+
   test("min and max sizes win over the size", async () => {
     expect(
       await childBoxes(

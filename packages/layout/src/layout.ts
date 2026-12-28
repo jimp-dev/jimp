@@ -635,13 +635,15 @@ const hasPercentWidth = ({ node }: ResolvedNode) =>
 /**
  * Lay out a box's children in a row or column, like a CSS flex container.
  *
- * Percentage widths count as auto while the box sizes to its content. Then,
- * like in CSS, they're a percentage of the width that gives.
+ * Percentage widths count as auto, and children aren't stretched, while the
+ * box sizes to its content. Like CSS, they then use the width that gives,
+ * which can also change the height of a column, e.g. by an aspect ratio.
  */
 function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
   const frame = layOutChildren(r, node, sizing);
 
-  return sizing.width === undefined && r.children.some(hasPercentWidth)
+  return sizing.width === undefined &&
+    (node.direction !== "row" || r.children.some(hasPercentWidth))
     ? layOutChildren(r, node, { ...sizing, width: frame.width })
     : frame;
 }
