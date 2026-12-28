@@ -207,6 +207,7 @@ describe("cssColorToHex", () => {
     expect(cssColorToHex("color(srgb 1 0 0)", DISPLAY_P3)).toBe(0xea3323ff);
     expect(cssColorToHex("color(srgb 100% 50% 0% / 50%)")).toBe(0xff800080);
     expect(cssColorToHex("COLOR(Display-P3 0 0 0 / 0.25)")).toBe(0x00000040);
+    expect(cssColorToHex("color(srgb NONE 0 0)")).toBe(0x000000ff);
   });
 
   test.each([
@@ -245,6 +246,12 @@ describe("cssColorToHex", () => {
     );
     expect(() => cssColorToHex("rgb(255 0 0 / foo)")).toThrow(
       'Invalid color "rgb(255 0 0 / foo)": bad channel "foo"',
+    );
+    expect(() => cssColorToHex("color(srgb 1foo 0 0)")).toThrow(
+      'Invalid color "color(srgb 1foo 0 0)": bad channel "1foo"',
+    );
+    expect(() => cssColorToHex("rgb(255 0 0 / 50%foo)")).toThrow(
+      'Invalid color "rgb(255 0 0 / 50%foo)": bad channel "50%foo"',
     );
     expect(() => cssColorToHex("rgb(red 0 0 / 50%)")).toThrow(
       'Invalid color "rgb(red 0 0 / 50%)"',
