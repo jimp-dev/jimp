@@ -354,12 +354,47 @@ describe("errors", () => {
 
     expect(error).toBeInstanceOf(JimpWorkerError);
     expect(error.message).toMatch(/^Edit 1 \(resize\) failed: /);
+    expect(error.stack).toContain("From the worker:");
     expect(error.editIndex).toBe(1);
     expect(error.cause).toBeInstanceOf(Error);
     expect((error.cause as Error).message).toBe(
       error.message.replace("Edit 1 (resize) failed: ", ""),
     );
   });
+
+  test.each([
+    ["throws", '() => { throw new Error("cannot format stack"); }'],
+    ["returns a function", "() => () => 'lazy stack'"],
+  ])(
+    "keeps the worker alive when Error.prepareStackTrace %s",
+    async (_, formatter) => {
+      let starts = 0;
+      const jimp = createJimpWorker(
+        () => {
+          starts++;
+          return new Worker(fixture("test.worker.mjs"), {
+            execArgv: [
+              "--import",
+              `data:text/javascript,Error.prepareStackTrace = ${formatter}`,
+            ],
+          });
+        },
+        { Jimp: TestJimp },
+      );
+
+      pools.push(jimp);
+      const input = new Jimp({ width: 1, height: 1 });
+      const error = await rejection(
+        jimp.run({ input, edits: [["greyscale"], ["resize", { w: -1 }]] }),
+      );
+
+      expect(error.message).toMatch(/^Edit 1 \(resize\) failed: /);
+      expect(error.editIndex).toBe(1);
+      expect(error.cause).toBeInstanceOf(Error);
+      await expect(jimp.run({ input })).resolves.toBeDefined();
+      expect(starts).toBe(1);
+    },
+  );
 
   test("rejects unknown methods before running any edit", async () => {
     const jimp = createPool();

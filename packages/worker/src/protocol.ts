@@ -311,11 +311,19 @@ export function toWireError(error: unknown): WireError {
 
   const { editIndex } = error as { editIndex?: unknown };
   const cause = error.cause;
+  let stack: unknown;
+
+  // A custom Error.prepareStackTrace can throw or return a non-cloneable value.
+  try {
+    stack = error.stack;
+  } catch {
+    // Send the original error without its stack.
+  }
 
   return {
     name: error.name,
     message: error.message,
-    ...(error.stack === undefined ? {} : { stack: error.stack }),
+    ...(typeof stack === "string" ? { stack } : {}),
     ...(typeof editIndex === "number" ? { editIndex } : {}),
     ...(cause === undefined
       ? {}
