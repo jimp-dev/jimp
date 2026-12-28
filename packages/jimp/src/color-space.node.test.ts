@@ -181,6 +181,20 @@ describe("colour spaces", () => {
     expect(pixels(image)).not.toEqual(srgb);
   });
 
+  test("keeps the profile of the pixels passed to the encoder", async () => {
+    const image = await Jimp.read(images + "p3.png");
+    const original = pixels(image);
+    const pending = image.getBuffer("image/png");
+
+    image.toColorSpace("srgb");
+
+    const output = await Jimp.read(await pending);
+
+    expect(output.colorSpace).toBe("display-p3");
+    expect(pixels(output)).toEqual(original);
+    expect(image.colorSpace).toBe("srgb");
+  });
+
   test("converts to sRGB with icc: false", async () => {
     const image = await Jimp.read(images + "p3.png");
     const output = await Jimp.read(

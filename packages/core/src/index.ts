@@ -1345,14 +1345,13 @@ export function createJimp<
         exif?: boolean;
         icc?: boolean;
       };
-      const writeProfile =
-        this.iccProfile !== undefined &&
-        icc !== false &&
-        ICC_MIME_TYPES.has(mime);
-      const data: Buffer | Uint8Array = await format.encode(
-        toOutputBitmap(this, format, writeProfile),
-        options
-      );
+      // The caller can resize the image or change its colour space while
+      // getBuffer awaits the encoder, even when the encoder is synchronous.
+      const profile =
+        icc !== false && ICC_MIME_TYPES.has(mime) ? this.iccProfile : undefined;
+      const bitmap = toOutputBitmap(this, format, profile !== undefined);
+      const { width, height } = bitmap;
+      const data: Buffer | Uint8Array = await format.encode(bitmap, options);
 
       // Some encoders return a plain Uint8Array
       let buffer = Buffer.isBuffer(data)
@@ -1361,21 +1360,15 @@ export function createJimp<
 
       if (mime === "image/jpeg" && exif) {
         buffer = writeJpegExif(this, buffer, {
-          width: this.bitmap.width,
-          height: this.bitmap.height,
+          width,
+          height,
           // 1 once the pixels have been auto-rotated on read
           orientation: getExifOrientation(this),
         });
       }
 
-      if (writeProfile) {
-        buffer = writeIccProfile(
-          this.iccProfile!,
-          mime,
-          buffer,
-          this.bitmap.width,
-          this.bitmap.height
-        );
+      if (profile !== undefined) {
+        buffer = writeIccProfile(profile, mime, buffer, width, height);
       }
 
       return buffer;

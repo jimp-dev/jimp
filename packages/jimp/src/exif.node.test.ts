@@ -173,6 +173,21 @@ function markers(jpeg: Buffer) {
 const cameraPhoto = __dirname + "/images/exif-metadata/Canon_240dpi_6.jpg";
 
 describe("EXIF preservation", () => {
+  test("keeps the dimensions passed to the encoder in EXIF", async () => {
+    const image = await Jimp.read(cameraPhoto);
+    const pending = image.getBuffer("image/jpeg", { exif: true });
+
+    image.resize({ w: 100 });
+
+    const written = await Jimp.read(await pending);
+
+    expect([written.width, written.height]).toEqual([200, 150]);
+    expect(exifOf(written)?.tags).toMatchObject({
+      ExifImageWidth: written.width,
+      ExifImageHeight: written.height,
+    });
+  });
+
   test("writes the EXIF data of the source with the exif option", async () => {
     const image = await Jimp.read(cameraPhoto);
 
