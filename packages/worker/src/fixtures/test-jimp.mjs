@@ -7,9 +7,8 @@ import { defaultFormats, defaultPlugins } from "jimp";
 // Not `process`, which the browser tests' polyfills would rewrite
 const { process } = globalThis;
 const isNode = !!process?.versions?.node;
-const threadId = isNode
-  ? (await import("node:worker_threads")).threadId
-  : Math.floor(Math.random() * 1e9);
+const threads = isNode ? await import("node:worker_threads") : undefined;
+const threadId = threads?.threadId ?? Math.floor(Math.random() * 1e9);
 
 const testMethods = {
   /** Keep the thread busy for `ms` milliseconds */
@@ -35,6 +34,10 @@ const testMethods = {
     queueMicrotask(() => {
       throw new Error("thrown soon");
     });
+    return image;
+  },
+  markPixelsUntransferable(image) {
+    threads.markAsUntransferable(image.bitmap.data.buffer);
     return image;
   },
   /** Record the thread in the image's background */

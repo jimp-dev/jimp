@@ -2,6 +2,8 @@ import { fileURLToPath } from "node:url";
 import { parentPort } from "node:worker_threads";
 import type { MessageScope } from "./endpoint.js";
 
+export { isMarkedAsUntransferable } from "node:worker_threads";
+
 /** The port to the thread that started this worker, if this is a worker */
 export function getWorkerScope(): MessageScope | undefined {
   if (parentPort) {

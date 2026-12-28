@@ -4,6 +4,7 @@
 // Nothing here imports Jimp: both sides use the Jimp class they're given, so a
 // class from jimp's browser bundle works as well as one from @jimp/core.
 import type { JimpClass } from "@jimp/types";
+import { isMarkedAsUntransferable } from "./platform.js";
 
 /** Tags every message, so a worker can share its port with other code */
 export const PROTOCOL = "jimp-worker";
@@ -96,7 +97,7 @@ export function isMessage<T extends { protocol: string }>(
 
 /**
  * Bytes that can be transferred without detaching memory anyone else uses:
- * `bytes` itself if it's the whole of its ArrayBuffer, otherwise a copy.
+ * `bytes` itself if it spans a whole transferable ArrayBuffer, otherwise a copy.
  * A view of part of a buffer (like Node's small pooled Buffers) is copied,
  * because transferring would detach the rest of the buffer too.
  */
@@ -106,7 +107,8 @@ export function ownBytes(bytes: ArrayBufferView): Uint8Array<ArrayBuffer> {
   if (
     view.buffer instanceof ArrayBuffer &&
     view.byteOffset === 0 &&
-    view.byteLength === view.buffer.byteLength
+    view.byteLength === view.buffer.byteLength &&
+    !isMarkedAsUntransferable(view.buffer)
   ) {
     return view as Uint8Array<ArrayBuffer>;
   }

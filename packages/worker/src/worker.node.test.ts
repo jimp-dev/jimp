@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { Worker } from "node:worker_threads";
+import { markAsUntransferable, Worker } from "node:worker_threads";
 import { getTestImagePath } from "@jimp/test-utils";
 import { createJimp } from "@jimp/core";
 import webp from "@jimp/wasm-webp";
@@ -28,7 +28,11 @@ const dicePath = pathToFileURL(getTestImagePath("dice.png"));
 
 /** Edits only the test worker's class has */
 type TestEdit =
-  ["spin", number] | ["exit", number] | ["throwSoon"] | ["markThread"];
+  | ["spin", number]
+  | ["exit", number]
+  | ["throwSoon"]
+  | ["markThread"]
+  | ["markPixelsUntransferable"];
 
 const testEdits = (...edits: TestEdit[]) => edits as never[];
 
@@ -325,6 +329,29 @@ describe("copying and transferring", () => {
     expect(arrayBuffer.byteLength).toBe(0);
     expect(view.byteLength).toBe(0);
     expect(image.bitmap.data.byteLength).toBe(0);
+  });
+
+  test("copies an input marked as untransferable even with transfer", async () => {
+    const jimp = createPool();
+    const input = new Uint8Array(await readFile(dicePath));
+    markAsUntransferable(input.buffer);
+
+    const image = await jimp.run({ input }, { transfer: true });
+
+    expect(image.width).toBe(800);
+    expect(input.byteLength).toBeGreaterThan(0);
+  });
+
+  test("returns pixels marked as untransferable by a plugin", async () => {
+    const jimp = createPool();
+    const input = new Jimp({ width: 2, height: 2, color: 0x123456ff });
+
+    const image = await jimp.run({
+      input,
+      edits: testEdits(["markPixelsUntransferable"]),
+    });
+
+    expect(image.getPixelColor(0, 0)).toBe(0x123456ff);
   });
 
   test("copies a view of part of a buffer even with transfer", async () => {

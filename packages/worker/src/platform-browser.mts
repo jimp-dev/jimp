@@ -9,6 +9,10 @@ export function getWorkerScope(): MessageScope | undefined {
     : undefined;
 }
 
+// Only Node.js lets callers mark a buffer as untransferable.
+export const isMarkedAsUntransferable: (buffer: ArrayBuffer) => boolean = () =>
+  false;
+
 /** Browsers fetch every URL */
 export function toReadable(url: string) {
   return url;
