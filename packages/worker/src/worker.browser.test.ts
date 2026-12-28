@@ -58,6 +58,23 @@ describe("web workers", () => {
     expect(image.width).toBe(800);
   });
 
+  test("resolves relative URLs against the document base like Jimp.read", async () => {
+    const jimp = createPool();
+    const base = document.createElement("base");
+    base.href = "/dice.png";
+    document.head.prepend(base);
+
+    try {
+      const input = "?version=2";
+      const expected = await Jimp.read(input);
+      const image = await jimp.run({ input });
+
+      expect(image.bitmap.data.equals(expected.bitmap.data)).toBe(true);
+    } finally {
+      base.remove();
+    }
+  });
+
   test("returns encoded bytes", async () => {
     const jimp = createPool();
     const bytes = await jimp.run({
