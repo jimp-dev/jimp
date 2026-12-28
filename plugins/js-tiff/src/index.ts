@@ -331,10 +331,11 @@ function cmykToRGBA8(page: IFD) {
  * utif2's toRGBA8 reads grayscale as if each pixel had one sample, and makes
  * every pixel opaque. With an extra sample, 8 bit BlackIsZero images lose
  * their alpha, and 16 bit and WhiteIsZero images read the extra sample as the
- * gray of the next pixel. Convert 8 and 16 bit grayscale with extra samples
- * here instead.
+ * gray of the next pixel. It also leaves 4 bit BlackIsZero and 2 bit
+ * WhiteIsZero images transparent. Convert 8 and 16 bit grayscale with extra
+ * samples, and all 2 and 4 bit grayscale, here instead.
  */
-function isGrayWithExtraSamples(page: IFD) {
+function isGrayToConvert(page: IFD) {
   const photometric = getTagValue(page, 262);
   const bitsPerSample = getTagValue(page, 258) ?? 1;
   const samplesPerPixel = getTagValue(page, 277) ?? 1;
@@ -342,19 +343,21 @@ function isGrayWithExtraSamples(page: IFD) {
   return (
     (photometric === PHOTOMETRIC_WHITE_IS_ZERO ||
       photometric === PHOTOMETRIC_BLACK_IS_ZERO) &&
-    (bitsPerSample === 8 || bitsPerSample === 16) &&
-    samplesPerPixel > 1
+    (bitsPerSample === 2 ||
+      bitsPerSample === 4 ||
+      ((bitsPerSample === 8 || bitsPerSample === 16) && samplesPerPixel > 1))
   );
 }
 
 /**
- * Convert a page that passes isGrayWithExtraSamples. As libtiff does, the
- * first extra sample is alpha only if ExtraSamples says so. utif2 has already
- * decoded 16 bit samples to little endian.
+ * Convert a page that passes isGrayToConvert. As libtiff does, the first extra
+ * sample is alpha only if ExtraSamples says so. utif2 has already decoded 16
+ * bit samples to little endian. 2 and 4 bit samples are packed, the first one in
+ * the highest bits, and every row starts at a new byte.
  */
 function grayToRGBA8(page: IFD) {
   const bitsPerSample = getTagValue(page, 258)!;
-  const samplesPerPixel = getTagValue(page, 277)!;
+  const samplesPerPixel = getTagValue(page, 277) ?? 1;
   const whiteIsZero = getTagValue(page, 262) === PHOTOMETRIC_WHITE_IS_ZERO;
   const extraSample = getTagValue(page, 338);
   const associated = extraSample === EXTRA_SAMPLES_ASSOCIATED_ALPHA;
@@ -363,14 +366,29 @@ function grayToRGBA8(page: IFD) {
 
   const data = page.data;
   const max = 2 ** bitsPerSample - 1;
-  const shift = bitsPerSample - 8;
+  const samplesPerRow = page.width * samplesPerPixel;
+  const bytesPerRow = Math.ceil((samplesPerRow * bitsPerSample) / 8);
   const area = page.width * page.height;
   const rgba = new Uint8Array(area * 4);
 
-  const sample = (index: number) =>
-    bitsPerSample === 8
-      ? data[index]!
-      : data[index * 2]! | (data[index * 2 + 1]! << 8);
+  const sample = (index: number) => {
+    if (bitsPerSample === 8) {
+      return data[index]!;
+    }
+
+    if (bitsPerSample === 16) {
+      return data[index * 2]! | (data[index * 2 + 1]! << 8);
+    }
+
+    const row = Math.floor(index / samplesPerRow);
+    const bit = (index % samplesPerRow) * bitsPerSample;
+    const byte = data[row * bytesPerRow + (bit >> 3)]!;
+
+    return (byte >> (8 - bitsPerSample - (bit & 7))) & max;
+  };
+
+  const toByte = (value: number) =>
+    bitsPerSample === 16 ? value >> 8 : value * (255 / max);
 
   for (let i = 0; i < area; i++) {
     const offset = i * samplesPerPixel;
@@ -385,8 +403,8 @@ function grayToRGBA8(page: IFD) {
       gray = alpha === 0 ? 0 : Math.min(max, Math.round((gray * max) / alpha));
     }
 
-    rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = gray >> shift;
-    rgba[i * 4 + 3] = alpha >> shift;
+    rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = toByte(gray);
+    rgba[i * 4 + 3] = toByte(alpha);
   }
 
   return rgba;
@@ -599,7 +617,7 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
   const rgba =
     photometric === PHOTOMETRIC_CMYK
       ? cmykToRGBA8(page)
-      : isGrayWithExtraSamples(page)
+      : isGrayToConvert(page)
         ? grayToRGBA8(page)
         : utif.toRGBA8(page);
 
