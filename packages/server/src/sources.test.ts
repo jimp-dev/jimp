@@ -94,6 +94,17 @@ describe("fetchSource", () => {
     expect(await source("old.png", request)).toEqual(png);
   });
 
+  test("reports a malformed redirect URL as a 502", async () => {
+    routes["https://assets.example.com/images/old.png"] = redirect("https://[");
+    const onError = vi.fn();
+    const handler = createImageHandler({ Jimp, source, onError });
+    const response = await handler(new Request("https://example.com/old.png"));
+
+    expect(response.status).toBe(502);
+    expect(onError.mock.calls[0]?.[0].cause).toBeInstanceOf(TypeError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   test("doesn't follow redirects elsewhere", async () => {
     routes["https://assets.example.com/images/a.png"] = redirect(
       "http://169.254.169.254/latest/meta-data",

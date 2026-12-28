@@ -138,7 +138,19 @@ async function fetchImage(
       await response.body?.cancel();
 
       const location = response.headers.get("Location");
-      const next = location ? new URL(location, url) : undefined;
+      let next: URL | undefined;
+
+      try {
+        next = location ? new URL(location, url) : undefined;
+      } catch (error) {
+        throw new ImageHandlerError(
+          502,
+          `${url} redirected to an invalid URL`,
+          {
+            cause: error,
+          },
+        );
+      }
 
       if (!next || redirects >= maxRedirects || !isAllowed(next)) {
         throw new ImageHandlerError(
