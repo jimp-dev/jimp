@@ -132,6 +132,63 @@ describe("sizing", () => {
     ).toStrictEqual([{ x: 10, y: 10, width: 45, height: 40 }]);
   });
 
+  // Checked against Chromium
+  test("percentage widths in an auto-sized box are of the width it ends up with", async () => {
+    const underlined = (width: LayoutNode["width"]) =>
+      block({
+        font: mono,
+        padding: 10,
+        children: [Text({ children: "Title" }), block({ width, height: 2 })],
+      });
+    const [full, half] = await childBoxes(
+      block({
+        align: "start",
+        children: [underlined("100%"), underlined("50%")],
+      }),
+    );
+
+    expect(full).toMatchObject({
+      width: 70,
+      children: [
+        { x: 10, width: 50 },
+        { x: 10, width: 50, height: 2 },
+      ],
+    });
+    expect(half).toMatchObject({
+      width: 70,
+      children: [{ width: 50 }, { x: 10, width: 25, height: 2 }],
+    });
+  });
+
+  test("percentages of an auto-sized box's width limit its children", async () => {
+    expect(
+      await childBoxes(
+        block({
+          align: "start",
+          children: [
+            block({
+              children: [
+                block({ width: 80, height: 10 }),
+                block({ minWidth: "25%", alignSelf: "end", height: 10 }),
+                block({ width: 60, maxWidth: "50%", height: 10 }),
+              ],
+            }),
+          ],
+        }),
+      ),
+    ).toMatchObject([
+      {
+        width: 80,
+        height: 30,
+        children: [
+          { x: 0, width: 80 },
+          { x: 60, width: 20 },
+          { x: 0, width: 40 },
+        ],
+      },
+    ]);
+  });
+
   test("min and max sizes win over the size", async () => {
     expect(
       await childBoxes(

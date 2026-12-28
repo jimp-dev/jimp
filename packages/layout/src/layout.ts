@@ -624,8 +624,33 @@ const staticShare: Record<
 /** Widths are sums of floats, so allow for rounding when checking a fit */
 const EPSILON = 1e-6;
 
-/** Lay out a box's children in a row or column, like a CSS flex container */
+const isPercent = (length: Length) =>
+  typeof length === "string" && length !== "auto";
+
+/** Whether a child in the row or column has a width that depends on its parent's */
+const hasPercentWidth = ({ node }: ResolvedNode) =>
+  node.position !== "absolute" &&
+  [node.width, node.minWidth, node.maxWidth].some(isPercent);
+
+/**
+ * Lay out a box's children in a row or column, like a CSS flex container.
+ *
+ * Percentage widths count as auto while the box sizes to its content. Then,
+ * like in CSS, they're a percentage of the width that gives.
+ */
 function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
+  const frame = layOutChildren(r, node, sizing);
+
+  return sizing.width === undefined && r.children.some(hasPercentWidth)
+    ? layOutChildren(r, node, { ...sizing, width: frame.width })
+    : frame;
+}
+
+function layOutChildren(
+  r: ResolvedNode,
+  node: BoxNode,
+  sizing: BoxSizing,
+): Frame {
   const { padding, border } = r;
   const { insetX, insetY } = sizing;
   const isRow = node.direction === "row";
