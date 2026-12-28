@@ -68,8 +68,8 @@ export const methods = {
       const mapX = Math.floor((x * map.bitmap.width) / width);
       const mapY = Math.floor((y * map.bitmap.height) / height);
       const mapIdx = (mapY * map.bitmap.width + mapX) << 2;
-      const dx = Math.round((mapData[mapIdx]! / 256) * offsetX);
-      const dy = Math.round((mapData[mapIdx + 1]! / 256) * offsetY);
+      const dx = Math.round((mapData[mapIdx]! / 255) * offsetX);
+      const dy = Math.round((mapData[mapIdx + 1]! / 255) * offsetY);
 
       const ids = image.getPixelIndex(x + dx, y + dy);
       image.bitmap.data[ids] = source.bitmap.data[idx]!;

@@ -93,6 +93,31 @@ describe("displace", () => {
     expect(map.bitmap.data).toEqual(before);
   });
 
+  test.each([
+    [255, 256, 256],
+    [255, -256, -256],
+    [128, 1, 1],
+    [128, -1, -1],
+  ])("moves red %i with offset %i by %i pixels", (red, offset, dx) => {
+    const image = new jimp({ width: 515, height: 1 });
+    const map = row([red, 0, 0, 255]);
+
+    image.setPixelColor(0x12345678, 257, 0);
+    image.displace({ map, offset });
+
+    expect(image.getPixelColor(257 + dx, 0)).toBe(0x12345678);
+  });
+
+  test("moves by the full vertical offset at green 255", () => {
+    const image = new jimp({ width: 1, height: 259 });
+    const map = row([0, 255, 0, 255]);
+
+    image.setPixelColor(0x12345678, 0, 257);
+    image.displace({ map, offset: { y: -256 } });
+
+    expect(image.getPixelColor(0, 1)).toBe(0x12345678);
+  });
+
   test("moves alpha along with the color", () => {
     const image = row(
       [255, 0, 0, 255],
@@ -100,7 +125,7 @@ describe("displace", () => {
       [0, 0, 0, 0],
       [0, 0, 0, 0],
     );
-    // red 128 of 256 moves each pixel by half the offset
+    // red 128 rounds to a shift of 2 pixels
     const map = row(...new Array(4).fill([128, 0, 0, 255]));
 
     image.displace({ map, offset: 4 });
@@ -173,7 +198,7 @@ describe("displace", () => {
         ].flat(),
       ),
     });
-    // green 128 of 256 moves each pixel by half the offset, red is ignored
+    // green 128 rounds to a shift of 2 pixels, red is ignored
     const map = jimp.fromBitmap({
       width: 1,
       height: 1,
