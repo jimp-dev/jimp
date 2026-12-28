@@ -99,6 +99,7 @@ function initResvgOnce(module?: WebAssembly.Module) {
     .catch((error: unknown) => {
       // Another copy of the plugin, or the app, has initialized it already
       if (!(error instanceof Error && error.message.startsWith("Already"))) {
+        resvgReady = undefined;
         throw error;
       }
     });
