@@ -118,6 +118,34 @@ describe("Draw", () => {
     expect(await image.getBuffer("image/png")).toMatchImageSnapshot();
   });
 
+  test("draws dots on lines without holes, and no dots for bare moves", async () => {
+    const image = new Jimp({ width: 200, height: 130, color: 0xffffffff });
+
+    image
+      // Round and square dots on top of lines of the same path
+      .drawPath({
+        path: "M 20 25 H 180 M 70 25 h 0 M 130 25 h 0",
+        stroke: "#1d3557",
+        strokeWidth: 20,
+        cap: "round",
+      })
+      .drawPath({
+        path: "M 20 65 H 180 M 70 65 h 0 M 130 65 h 0",
+        stroke: "#e63946",
+        strokeWidth: 20,
+        cap: "square",
+      })
+      // Moves with nothing after them, before and after a line, draw nothing
+      .drawPath({
+        path: "M 25 105 M 60 105 H 150 M 185 105",
+        stroke: "#2a9d8f",
+        strokeWidth: 20,
+        cap: "round",
+      });
+
+    expect(await image.getBuffer("image/png")).toMatchImageSnapshot();
+  });
+
   test("draws 1000 random lines on a 1080p image quickly", () => {
     let seed = 1;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

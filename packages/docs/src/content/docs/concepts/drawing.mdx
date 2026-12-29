@@ -221,7 +221,7 @@ Outlines take these options, which work like SVG's stroke properties:
 | `miterLimit`  | `number`, `1` or more                   | `10`       | A miter longer than `miterLimit` times the width is beveled instead, so very sharp corners don't spike. |
 
 `cap` applies to [`drawLine`](/jimp/methods/draw-line/), [`drawPolygon`](/jimp/methods/draw-polygon/) with `closed: false`, and open subpaths in [`drawPath`](/jimp/methods/draw-path/). `join` and `miterLimit` apply to every shape with corners: rectangles, polygons and paths.
-A line or subpath with a single point draws a dot with `"round"` or `"square"` caps, as in SVG.
+A line or subpath with no length, such as `M 10 10 h 0`, draws a dot with `"round"` or `"square"` caps. A move with nothing after it draws nothing. Both work as in SVG.
 
 ## Fill rules
 
