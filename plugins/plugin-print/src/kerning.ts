@@ -7,6 +7,42 @@
  * straight from the table's bytes.
  */
 
+/**
+ * Inflates a compressed WOFF table, up to the length the font gives for it.
+ * The compressed bytes are the font's own, so a small file can hold a table
+ * that inflates to any size; opentype.js reads one into a buffer of that
+ * length, so stopping there reads the same bytes it does.
+ */
+async function inflateTable(data: Uint8Array, length: number) {
+  const reader = new Blob([data.slice()])
+    .stream()
+    .pipeThrough(new DecompressionStream("deflate"))
+    .getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+
+  while (size < length) {
+    const { done, value } = await reader.read();
+
+    if (done) break;
+
+    chunks.push(value.subarray(0, length - size));
+    size += Math.min(value.length, length - size);
+  }
+
+  await reader.cancel();
+
+  const table = new Uint8Array(size);
+  let position = 0;
+
+  for (const chunk of chunks) {
+    table.set(chunk, position);
+    position += chunk.length;
+  }
+
+  return table;
+}
+
 /** A table's bytes, from a TrueType, OpenType or WOFF font */
 export async function readTable(
   data: Uint8Array,
@@ -33,13 +69,13 @@ export async function readTable(
 
     // WOFF tables are compressed with zlib, unless that didn't make them smaller
     if (woff && length < view.getUint32(record + 12)) {
-      const inflated = await new Response(
-        new Blob([bytes.slice()])
-          .stream()
-          .pipeThrough(new DecompressionStream("deflate")),
-      ).arrayBuffer();
+      const inflated = await inflateTable(bytes, view.getUint32(record + 12));
 
-      return new DataView(inflated);
+      return new DataView(
+        inflated.buffer,
+        inflated.byteOffset,
+        inflated.byteLength,
+      );
     }
 
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
