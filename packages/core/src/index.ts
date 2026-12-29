@@ -1299,7 +1299,12 @@ export function createJimp<
         );
       }
 
-      createColorConverter(from, to)?.(this.bitmap.data);
+      const convert = createColorConverter(from, to);
+      const background = Buffer.alloc(4);
+      background.writeUInt32BE(this.background);
+      convert?.(background);
+      convert?.(this.bitmap.data);
+      this.background = background.readUInt32BE(0);
       this.iccProfile = profile;
 
       return this;
