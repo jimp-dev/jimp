@@ -610,6 +610,42 @@ describe("Write text over image", function () {
     expect(output).toMatchImageSnapshot();
   });
 
+  test("aligns whitespace the font has no glyph for inside maxWidth", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const image = new Jimp({ width: 180, height: 60, color: 0xffffffff });
+    const box = { x: 10, y: 4, width: 120, height: 52 };
+
+    // Draw the edges of the box the text is aligned in
+    for (let y = 0; y < image.bitmap.height; y++) {
+      image.setPixelColor(0xff0000ff, box.x - 1, y);
+      image.setPixelColor(0xff0000ff, box.x + box.width, y);
+    }
+
+    image.print({
+      font,
+      x: box.x,
+      y: box.y,
+      // Non-breaking spaces and a tab, which the font has no glyph for
+      text: {
+        text: "1 2 3 4 5\n\ttab",
+        alignmentX: HorizontalAlign.RIGHT,
+      },
+      maxWidth: box.width,
+    });
+    image.print({
+      font,
+      x: box.x,
+      y: box.y + 36,
+      text: {
+        text: "A B C",
+        alignmentX: HorizontalAlign.CENTER,
+      },
+      maxWidth: box.width,
+    });
+
+    expect(await image.getBuffer("image/png")).toMatchImageSnapshot();
+  });
+
   describe("characters the font has no glyph for", () => {
     let dir: string;
     let font: Awaited<ReturnType<typeof loadFont>>;
