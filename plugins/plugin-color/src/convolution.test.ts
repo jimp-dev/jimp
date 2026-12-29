@@ -623,16 +623,40 @@ describe("Pixelate", () => {
           (__, x) => image.bitmap.data[image.getPixelIndex(x, y) + channel]!,
         ),
       );
-    const red = [
+    // Red is weighted by alpha, which is lower where red is higher
+    expect(getChannel(0)).toEqual([
       [0, 10, 20, 30, 40, 50],
-      [40, 50, 30, 30, 50, 90],
-      [80, 90, 100, 100, 120, 130],
-      [120, 130, 100, 100, 120, 170],
-    ];
-
-    expect(getChannel(0)).toEqual(red);
-    expect(getChannel(3)).toEqual(red.map((row) => row.map((r) => 255 - r)));
+      [40, 50, 28, 28, 48, 90],
+      [80, 90, 95, 95, 114, 130],
+      [120, 130, 95, 95, 114, 170],
+    ]);
+    expect(getChannel(3)).toEqual([
+      [255, 245, 235, 225, 215, 205],
+      [215, 205, 225, 225, 205, 165],
+      [175, 165, 155, 155, 135, 125],
+      [135, 125, 155, 155, 135, 85],
+    ]);
   });
+
+  test.each([0x00000000, 0xff000000, 0xffffff00])(
+    "doesn't mix in the hidden color of transparent pixels (%i)",
+    (hidden) => {
+      const image = new jimp({ width: 9, height: 3, color: hidden });
+
+      for (let y = 0; y < 3; y++) {
+        for (let x = 3; x < 9; x++) {
+          image.setPixelColor(0xffffffff, x, y);
+        }
+      }
+
+      image.pixelate(3);
+
+      // A quarter of the middle block's sample is transparent
+      expect([0, 3, 6].map((x) => image.getPixelColor(x, 0))).toEqual([
+        0x00000000, 0xffffffbf, 0xffffffff,
+      ]);
+    },
+  );
 
   test("smooths three neighbors when the size is a fraction", () => {
     const width = 130;
