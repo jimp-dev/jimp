@@ -83,6 +83,7 @@ const TaskSchema = z.object({
 });
 
 interface Task {
+  signal?: AbortSignal;
   message: ToWorkerMessage;
   transfer: Transferable[];
   resolve: (value: never) => void;
@@ -271,6 +272,17 @@ export function createJimpWorker(
   /** Start the tasks that have a free worker, or room for a new one */
   function pump() {
     while (queue.length > 0) {
+      // A running task's abort listener can call pump before the queued
+      // tasks sharing its signal have received their abort events.
+      const next = queue[0]!;
+
+      if (next.signal?.aborted) {
+        queue.shift();
+        next.done();
+        next.reject(next.signal.reason);
+        continue;
+      }
+
       let slot = [...slots].find((slot) => !slot.task);
 
       if (!slot) {
@@ -355,6 +367,7 @@ export function createJimpWorker(
       };
 
       const queued: Task = {
+        signal,
         message,
         transfer: transferList,
         resolve,

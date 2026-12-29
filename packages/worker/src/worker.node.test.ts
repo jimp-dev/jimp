@@ -556,6 +556,27 @@ describe("abort", () => {
     await expect(running).resolves.toBeDefined();
   });
 
+  test("keeps queued input when a signal also cancels the running task", async () => {
+    const jimp = createPool(1);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const input = new Uint8Array(await readFile(dicePath));
+    const running = jimp.run({ input }, { signal });
+    const queued = jimp.run({ input }, { signal, transfer: true });
+
+    expect(jimp.queued).toBe(1);
+    const following = jimp.run({ input });
+
+    controller.abort(new Error("not needed"));
+
+    await expect(running).rejects.toBe(signal.reason);
+    await expect(queued).rejects.toBe(signal.reason);
+    await expect(following).resolves.toBeDefined();
+    expect(jimp.queued).toBe(0);
+    expect(jimp.running).toBe(0);
+    expect(input.byteLength).toBeGreaterThan(0);
+  });
+
   test("stops a running task's worker", async () => {
     const jimp = createPool(1);
     const input = new Jimp({ width: 1, height: 1 });
