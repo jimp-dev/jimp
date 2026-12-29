@@ -339,6 +339,16 @@ function fromHsl(hue: number, saturation: number, lightness: number) {
 }
 
 /**
+ * Multiplies a channel and rounds it. A factor below 1 lowers it by at least 1,
+ * so that repeated calls reach 0 instead of rounding back to the same value.
+ */
+function scaleChannel(value: number, factor: number) {
+  const scaled = Math.round(limit255(value * factor));
+
+  return factor < 1 && scaled === value ? Math.max(0, value - 1) : scaled;
+}
+
+/**
  * The grey value `greyscale()` gives a pixel: its Rec. 709 luminance, rounded
  * to the nearest integer. Rounding (rather than truncating) keeps grey pixels
  * the same, since the weights' floating point sum is a little under 1.
@@ -919,14 +929,14 @@ export const methods = {
     }
 
     image.scan((_, __, idx) => {
-      image.bitmap.data[idx] = Math.round(
-        limit255(image.bitmap.data[idx]! * val),
+      image.bitmap.data[idx] = scaleChannel(image.bitmap.data[idx]!, val);
+      image.bitmap.data[idx + 1] = scaleChannel(
+        image.bitmap.data[idx + 1]!,
+        val,
       );
-      image.bitmap.data[idx + 1] = Math.round(
-        limit255(image.bitmap.data[idx + 1]! * val),
-      );
-      image.bitmap.data[idx + 2] = Math.round(
-        limit255(image.bitmap.data[idx + 2]! * val),
+      image.bitmap.data[idx + 2] = scaleChannel(
+        image.bitmap.data[idx + 2]!,
+        val,
       );
     });
 
@@ -1168,7 +1178,7 @@ export const methods = {
     }
 
     image.scan((_, __, idx) => {
-      image.bitmap.data[idx + 3] = Math.round(image.bitmap.data[idx + 3]! * f);
+      image.bitmap.data[idx + 3] = scaleChannel(image.bitmap.data[idx + 3]!, f);
     });
 
     return image;

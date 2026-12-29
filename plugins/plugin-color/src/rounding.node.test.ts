@@ -49,11 +49,13 @@ describe("Rounding", () => {
    *    Each of these is an error map against the exactly rounded result:
    *    white means the channel is right, black means it is 1 too low
    *    (truncated), red means it is 1 too high. Correct output is a solid
-   *    white band.
+   *    white band, except for alpha 1 in band 2: a factor below 1 always
+   *    lowers the value, so it becomes 0 instead of 1.
    *
    * 4. `fade(0.1)` applied 50 times to an alpha ramp. The remaining alpha is
    *    multiplied by 10 and drawn as gray, so alpha 0 is black and alpha 5 is
-   *    gray 50. Repeated rounding stops at alpha 5 instead of reaching 0.
+   *    gray 50. Correct output is a solid black band. Rounding alone would
+   *    stop at alpha 5.
    */
   test("brightness, opacity, sepia and repeated fade", async () => {
     const output = new jimp({
