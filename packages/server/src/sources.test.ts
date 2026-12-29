@@ -77,6 +77,24 @@ describe("fetchSource", () => {
     expect(await source("missing.png", request)).toBeNull();
   });
 
+  test("a 404 doesn't wait for another consumer of the body", async () => {
+    const [body, other] = new ReadableStream<Uint8Array>().tee();
+    routes["https://assets.example.com/images/missing.png"] = () =>
+      new Response(body, { status: 404 });
+
+    try {
+      const result = await Promise.race([
+        source("missing.png", request),
+        new Promise((resolve) => setImmediate(() => resolve("still waiting"))),
+      ]);
+
+      expect(result).toBeNull();
+      expect(await body.getReader().read()).toMatchObject({ done: true });
+    } finally {
+      await other.cancel();
+    }
+  });
+
   test("other errors are a 502", async () => {
     routes["https://assets.example.com/images/broken.png"] = () =>
       new Response("oops", { status: 500 });
@@ -180,6 +198,31 @@ describe("fetchSource", () => {
       expect(onError.mock.calls[0]![0].cause).toBe(cause);
     },
   );
+
+  test("a failed cancellation doesn't hide a 413", async () => {
+    const cancel = vi.fn(async () => {
+      throw new Error("cancel failed");
+    });
+    const small = fetchSource({
+      baseUrl: "https://assets.example.com/",
+      maxBytes: 10,
+    });
+
+    routes["https://assets.example.com/large.png"] = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(png);
+          },
+          cancel,
+        }),
+      );
+
+    const error = await rejection(small("large.png", request));
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(error.status).toBe(413);
+  });
 
   test("a slow origin is a 504", async () => {
     fetchMock.mockImplementationOnce(
