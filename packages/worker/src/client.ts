@@ -108,8 +108,8 @@ function toWireInput(
   transfer: boolean,
 ): WireInput {
   if (typeof input === "string" || input instanceof URL) {
-    // A worker would resolve relative URLs against its own script
-    const base = (globalThis as { location?: { href: string } }).location?.href;
+    // Resolve here so the page's <base> applies instead of the worker's URL.
+    const base = globalThis.document?.baseURI ?? globalThis.location?.href;
 
     return {
       type: "url",
