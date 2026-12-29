@@ -276,6 +276,7 @@ const EXTRA_SAMPLES_ASSOCIATED_ALPHA = 1;
 const EXTRA_SAMPLES_UNASSOCIATED_ALPHA = 2;
 const PLANAR_CONFIGURATION_CONTIG = 1;
 const PLANAR_CONFIGURATION_SEPARATE = 2;
+const SAMPLE_FORMAT_FLOAT = 3;
 
 /**
  * utif2's toRGBA8 reads `window.UDOC` for CMYK images, which throws in Node.
@@ -574,6 +575,38 @@ function decodePlanes(data: Buffer, page: IFD, width: number, height: number) {
   page.data = pixels;
 }
 
+/**
+ * utif2 leaves 32 bit samples in the byte order of the file. toRGBA8 then
+ * reads grayscale as little endian, and takes RGB for big endian only if
+ * that gives a negative number, which also swaps the bytes of little endian
+ * images with negative samples. Store float samples as little endian and
+ * clamp them to the 0 to 1 that toRGBA8 converts, so there's nothing left to
+ * guess, and no grayscale sample that wraps around.
+ */
+function normalizeFloatSamples(data: Buffer, page: IFD) {
+  if (
+    getTagValue(page, 258) !== 32 ||
+    getTagValue(page, 339) !== SAMPLE_FORMAT_FLOAT
+  ) {
+    return;
+  }
+
+  const littleEndian = data[0] === 0x49;
+  const samples = page.data;
+  const view = new DataView(
+    samples.buffer,
+    samples.byteOffset,
+    samples.byteLength
+  );
+
+  for (let offset = 0; offset + 4 <= samples.length; offset += 4) {
+    const value = view.getFloat32(offset, littleEndian);
+
+    // NaN isn't greater than 0 either
+    view.setFloat32(offset, value > 0 ? Math.min(value, 1) : 0, true);
+  }
+}
+
 /** The width and height of a page, as decoded by utif2 */
 function getPageSize(page: IFD) {
   if (!page.t256) {
@@ -604,6 +637,8 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
   } else {
     utif.decodeImage(data, page);
   }
+
+  normalizeFloatSamples(data, page);
 
   const photometric = getTagValue(page, 262);
 
