@@ -287,6 +287,21 @@ function toUint16BE(samples: number[]) {
   return samples.flatMap((sample) => [sample >> 8, sample & 0xff]);
 }
 
+/** The gray of every pixel, checking that they're gray and opaque */
+function getGrays(image: { bitmap: { data: Uint8Array } }) {
+  const { data } = image.bitmap;
+  const grays: number[] = [];
+
+  for (let i = 0; i < data.length; i += 4) {
+    const gray = data[i]!;
+
+    expect([...data.subarray(i, i + 4)]).toEqual([gray, gray, gray, 255]);
+    grays.push(gray);
+  }
+
+  return grays;
+}
+
 /** An 8x8 grayscale JPEG, black on the left half and white on the right */
 const GRAY_JPEG = [
   ...Buffer.from(
@@ -807,6 +822,59 @@ describe("TIFF", () => {
 
     expect(image.getPixelColor(0, 0)).toBe(0x40404080);
     expect(image.getPixelColor(1, 0)).toBe(0x00000000);
+  });
+
+  // 3 pixels leave unused bits at the end of a row
+  test.each([
+    ["4 bit BlackIsZero", 4, 1, [0x0f, 0x80, 0xf1, 0x00]],
+    ["4 bit WhiteIsZero", 4, 0, [0xf0, 0x70, 0x0e, 0xf0]],
+  ])(
+    "decodes a %s grayscale TIFF",
+    async (_, bitsPerSample, photometric, pixels) => {
+      const image = await jimp.read(
+        createGrayTiff({
+          width: 3,
+          height: 2,
+          bitsPerSample,
+          photometric,
+          pixels,
+        })
+      );
+
+      expect(getGrays(image)).toEqual([0, 255, 136, 255, 17, 0]);
+    }
+  );
+
+  test.each([
+    ["2 bit BlackIsZero", 1, [0b00011011, 0b11000000]],
+    ["2 bit WhiteIsZero", 0, [0b11100100, 0b00000000]],
+  ])("decodes a %s grayscale TIFF", async (_, photometric, pixels) => {
+    const image = await jimp.read(
+      createGrayTiff({
+        width: 5,
+        height: 1,
+        bitsPerSample: 2,
+        photometric,
+        pixels,
+      })
+    );
+
+    expect(getGrays(image)).toEqual([0, 85, 170, 255, 255]);
+  });
+
+  test("decodes a 4 bit grayscale TIFF with alpha", async () => {
+    const image = await jimp.read(
+      createGrayTiff({
+        width: 2,
+        height: 1,
+        bitsPerSample: 4,
+        alpha: 2,
+        pixels: [0x48, 0xff],
+      })
+    );
+
+    expect(image.getPixelColor(0, 0)).toBe(0x44444488);
+    expect(image.getPixelColor(1, 0)).toBe(0xffffffff);
   });
 
   test("decodes an 8 bit CMYK TIFF", async () => {
