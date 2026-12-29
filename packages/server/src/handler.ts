@@ -708,18 +708,30 @@ export function createImageHandler(options: ImageHandlerOptions) {
 
     applyEdits(image, params.rawEdits);
 
-    // With only w or h, the other side follows the aspect ratio, so a tall
-    // image with a large w could take far more memory than maxSize allows.
-    // Check it before resizing.
-    if (params.resizesOneSide) {
+    // A resize scales the whole image, and fit=cover crops the box out of it
+    // afterwards. With only w or h the other side follows the aspect ratio,
+    // and cover scales by the larger of the two factors, which leaves the
+    // other side the size it would have had on its own. Either way a tall or
+    // wide image could take far more memory than maxSize allows, so check the
+    // size it is scaled to before resizing.
+    if (params.resizesOneSide || params.resizesToCover) {
       const turned = params.edits.some(
         ([name, deg]) => name === "rotate" && Math.abs(deg as number) % 180,
       );
       const [w, h] = turned
         ? [image.bitmap.height, image.bitmap.width]
         : [image.bitmap.width, image.bitmap.height];
-      const width = params.width ?? Math.round((w * params.height!) / h);
-      const height = params.height ?? Math.round((h * params.width!) / w);
+      const cover = params.resizesToCover
+        ? Math.max(params.width! / w, params.height! / h)
+        : undefined;
+      const width =
+        cover === undefined
+          ? (params.width ?? Math.round((w * params.height!) / h))
+          : Math.round(w * cover);
+      const height =
+        cover === undefined
+          ? (params.height ?? Math.round((h * params.width!) / w))
+          : Math.round(h * cover);
 
       if (Math.max(width, height) > largest) {
         throw tooLarge(width, height);

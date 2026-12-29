@@ -166,6 +166,11 @@ export interface ImageParams {
   edits: ImageEdit[];
   /** Whether the resize only sets one side, so the other follows the image */
   resizesOneSide: boolean;
+  /**
+   * Whether the resize scales the image until it covers the box (`fit=cover`),
+   * so the side that doesn't bind follows the image
+   */
+  resizesToCover: boolean;
   /** The width and height the request asks for, after `dpr` */
   width?: number;
   height?: number;
@@ -256,6 +261,7 @@ export function parseParams(searchParams: URLSearchParams): ImageParams {
   const params = result.data;
   const rawEdits = params.edits ? parseRawEdits(params.edits) : [];
   const edits: ImageEdit[] = [];
+  let resizesToCover = false;
   const dpr = params.dpr ?? 1;
   const width = params.w === undefined ? undefined : Math.round(params.w * dpr);
   const height =
@@ -290,6 +296,7 @@ export function parseParams(searchParams: URLSearchParams): ImageParams {
     }
 
     if (fit === "cover" || fit === "contain") {
+      resizesToCover = fit === "cover";
       edits.push([fit, { w: width, h: height, ...(align && { align }) }]);
     } else if (fit === "scale-to-fit") {
       edits.push(["scaleToFit", { w: width, h: height }]);
@@ -318,6 +325,7 @@ export function parseParams(searchParams: URLSearchParams): ImageParams {
     rawEdits,
     edits,
     resizesOneSide: (width === undefined) !== (height === undefined),
+    resizesToCover,
     width,
     height,
     format:

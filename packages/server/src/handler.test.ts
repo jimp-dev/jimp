@@ -787,6 +787,37 @@ describe("limits", () => {
     );
   });
 
+  test("fit=cover can't scale the image larger than maxSize", async () => {
+    const tall = await new Jimp({ width: 10, height: 1000 }).getBuffer(
+      "image/png",
+    );
+    const handler = createHandler({ maxSize: 200, source: () => tall });
+
+    // cover scales the image until it covers the box, so a 200x200 box makes
+    // it 200x20000 before the box is cropped out of it
+    const response = await get(handler, "/images/tall.png?w=200&h=200");
+    expect(response.status).toBe(422);
+    expect(await response.text()).toBe(
+      "The edits make the image 200x20000, larger than the most of 200",
+    );
+
+    // The other fits never scale the image past the box
+    for (const fit of ["contain", "scale-to-fit", "fill"]) {
+      expect(
+        (await get(handler, `/images/tall.png?w=200&h=200&fit=${fit}`)).status,
+      ).toBe(200);
+    }
+
+    // A box the shape of the image is allowed, after a quarter turn too
+    expect((await get(handler, "/images/tall.png?w=2&h=200")).status).toBe(200);
+    expect(
+      (await get(handler, "/images/tall.png?rot=90&w=200&h=2")).status,
+    ).toBe(200);
+    expect(
+      (await get(handler, "/images/tall.png?rot=90&w=2&h=200")).status,
+    ).toBe(422);
+  });
+
   test("a source larger than maxSize is still served", async () => {
     const response = await get(
       createHandler({ maxSize: 50 }),
