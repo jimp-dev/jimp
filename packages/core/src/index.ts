@@ -21,7 +21,6 @@ import {
 import { hasFileSystem, readFile, writeFile } from "@jimp/file-ops";
 import mime from "mime/lite.js";
 import Mime from "mime/Mime.js";
-import type { ExifData } from "exif-parser";
 
 import { composite, CompositeSource } from "./utils/composite.js";
 import { BlendMode } from "./index.js";
@@ -1143,6 +1142,10 @@ export function createJimp<
                 iccProfile: image.iccProfile,
               });
 
+        if (jimp !== image) {
+          copyExif(image, jimp);
+        }
+
         return jimp.getBuffer(mime, options as any);
       }
 
@@ -1475,14 +1478,6 @@ export function createJimp<
         ...this.bitmap,
         data: Buffer.from(this.bitmap.data),
       });
-      const { _exif } = this as unknown as { _exif?: ExifData };
-
-      if (_exif) {
-        (clone as unknown as { _exif: ExifData })._exif = {
-          ..._exif,
-          tags: { ..._exif.tags },
-        };
-      }
 
       copyExif(this, clone);
       clone.iccProfile = this.iccProfile;
