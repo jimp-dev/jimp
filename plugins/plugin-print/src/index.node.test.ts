@@ -657,6 +657,18 @@ describe("Write text over image", function () {
       expect(inkedColumns(aligned)).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
     });
 
+    test("a space glyph with zero advance leaves no gap", () => {
+      const zeroAdvanceFont = {
+        ...font,
+        chars: { ...font.chars, " ": { ...font.chars[" "]!, xadvance: 0 } },
+      };
+      expect(measureText(zeroAdvanceFont, "A A")).toBe(8);
+
+      const image = new Jimp({ width: 20, height: 4, color: 0xffffffff });
+      image.print({ font: zeroAdvanceFont, x: 0, y: 0, text: "A A" });
+      expect(inkedColumns(image)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    });
+
     test("other whitespace is printed and measured as a space", () => {
       const print = (text: string) => {
         const image = new Jimp({ width: 20, height: 4, color: 0xffffffff });
