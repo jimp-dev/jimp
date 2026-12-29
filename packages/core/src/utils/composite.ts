@@ -103,6 +103,12 @@ export function composite<I extends JimpClass>(
       return;
     }
 
+    // A transparent source contributes nothing. If both alphas are zero,
+    // dividing by the output alpha would erase the destination's RGB.
+    if (opacitySource === 0 || srcData[idx + 3] === 0) {
+      return;
+    }
+
     const blended = blendmode(
       {
         r: srcData[idx + 0]! / 255,

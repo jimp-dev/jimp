@@ -21,6 +21,28 @@ describe("composite", () => {
     }
   });
 
+  test("a transparent source preserves the RGB of a transparent destination", () => {
+    for (const mode of Object.values(BlendMode)) {
+      const base = pixel(0x33669900);
+
+      base.composite(pixel(0xcc993300), 0, 0, { mode });
+
+      expect(base.getPixelColor(0, 0), mode).toBe(0x33669900);
+    }
+  });
+
+  test("zero source opacity still applies destination opacity", () => {
+    const base = pixel(0x336699ff);
+
+    base.composite(pixel(0xcc9933ff), 0, 0, {
+      opacitySource: 0,
+      opacityDest: 0,
+    });
+
+    expect(base.getPixelColor(0, 0)).toBe(0x33669900);
+    expect(base.opaque().getPixelColor(0, 0)).toBe(0x336699ff);
+  });
+
   test("rounds blended channels instead of truncating them", () => {
     const base = pixel(0x000000ff);
     base.composite(pixel(0xffffffff), 0, 0, { opacitySource: 0.5 });
