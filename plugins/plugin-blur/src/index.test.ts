@@ -76,6 +76,22 @@ describe("blur radius", () => {
     },
   );
 
+  test("preserves solid colors at every supported radius", () => {
+    const image = new Jimp({ width: 3, height: 2, color: 0xfeb080ff });
+
+    for (let r = 1; r <= 256; r++) {
+      expect(image.clone().blur(r).bitmap.data, `radius ${r}`).toEqual(
+        image.bitmap.data,
+      );
+    }
+  });
+
+  test("doesn't turn a translucent image opaque", () => {
+    const image = new Jimp({ width: 1, height: 1, color: 0xfffffffe });
+
+    expect(pixelAt(image.blur(31), 0, 0)).toEqual([255, 255, 255, 254]);
+  });
+
   test("rounds the radius", () => {
     expect(makeSquare().blur(2.5).bitmap.data).toEqual(
       makeSquare().blur(3).bitmap.data,

@@ -23,6 +23,46 @@ describe("hasAlpha", () => {
   });
 });
 
+describe("blur", () => {
+  test("keeps solid colors and alpha unchanged at every radius", async () => {
+    // A 254 that turns into 255 is invisible, so this draws a map instead of
+    // the blurred pixels. Each 16x16 tile is one radius, 1 to 256, left to
+    // right and top to bottom. The left grid blurs an opaque 0xfeb080 and the
+    // right grid a white with alpha 254. A tile is dark gray when the blur
+    // left the solid color alone and magenta when it changed any channel.
+    const sources = [0xfeb080ff, 0xfffffffe];
+    const tile = 16;
+    const gap = 8;
+    const output = new Jimp({
+      width: tile * 16 * sources.length + gap * (sources.length - 1),
+      height: tile * 16,
+      color: 0xffffffff,
+    });
+
+    sources.forEach((color, index) => {
+      const source = new Jimp({ width: 3, height: 2, color });
+
+      for (let r = 1; r <= 256; r++) {
+        const blurred = source.clone().blur(r);
+        const changed = blurred.bitmap.data.some(
+          (value, i) => value !== source.bitmap.data[i],
+        );
+        const x = index * (tile * 16 + gap) + ((r - 1) % 16) * tile;
+        const y = Math.floor((r - 1) / 16) * tile;
+
+        output.scan(x, y, tile - 1, tile - 1, (_, __, idx) => {
+          output.bitmap.data.writeUInt32BE(
+            changed ? 0xff00ffff : 0x404040ff,
+            idx,
+          );
+        });
+      }
+    });
+
+    expect(await output.getBuffer("image/png")).toMatchImageSnapshot();
+  });
+});
+
 describe("sharpen", () => {
   test("photo", async () => {
     const image = await Jimp.read(getTestImagePath("cops.jpg"));
