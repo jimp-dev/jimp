@@ -23,19 +23,17 @@ function lastCharacter(text: string) {
 
 /**
  * The character `print` draws for `char`: `char` itself if the font has a
- * glyph for it, and `?` if it doesn't. Undefined for whitespace the font has
- * no glyph for, and when the font has no `?` either.
+ * glyph for it, a space for other whitespace, and `?` for the rest. Undefined
+ * when the font has no glyph for that either.
  */
 export function glyphCharacter(font: BmFont, char: string) {
   if (font.chars[char]) {
     return char;
   }
 
-  if (!/\s/.test(char) && font.chars["?"]) {
-    return "?";
-  }
+  const fallback = /\s/.test(char) ? " " : "?";
 
-  return undefined;
+  return font.chars[fallback] ? fallback : undefined;
 }
 
 /**

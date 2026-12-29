@@ -610,6 +610,42 @@ describe("Write text over image", function () {
     expect(output).toMatchImageSnapshot();
   });
 
+  test("aligns whitespace the font has no glyph for inside maxWidth", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const image = new Jimp({ width: 180, height: 60, color: 0xffffffff });
+    const box = { x: 10, y: 4, width: 120, height: 52 };
+
+    // Draw the edges of the box the text is aligned in
+    for (let y = 0; y < image.bitmap.height; y++) {
+      image.setPixelColor(0xff0000ff, box.x - 1, y);
+      image.setPixelColor(0xff0000ff, box.x + box.width, y);
+    }
+
+    image.print({
+      font,
+      x: box.x,
+      y: box.y,
+      // Non-breaking spaces and a tab, which the font has no glyph for
+      text: {
+        text: "1 2 3 4 5\n\ttab",
+        alignmentX: HorizontalAlign.RIGHT,
+      },
+      maxWidth: box.width,
+    });
+    image.print({
+      font,
+      x: box.x,
+      y: box.y + 36,
+      text: {
+        text: "A B C",
+        alignmentX: HorizontalAlign.CENTER,
+      },
+      maxWidth: box.width,
+    });
+
+    expect(await image.getBuffer("image/png")).toMatchImageSnapshot();
+  });
+
   describe("characters the font has no glyph for", () => {
     let dir: string;
     let font: Awaited<ReturnType<typeof loadFont>>;
@@ -641,6 +677,42 @@ describe("Write text over image", function () {
 
     test("they are skipped if the font has no ? either", () => {
       expect(measureText(fontWithoutQuestionMark, "AxA")).toBe(8);
+
+      const image = new Jimp({ width: 20, height: 4, color: 0xffffffff });
+      image.print({ font: fontWithoutQuestionMark, x: 0, y: 0, text: "AxA" });
+      expect(inkedColumns(image)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+
+      const aligned = new Jimp({ width: 12, height: 4, color: 0xffffffff });
+      aligned.print({
+        font: fontWithoutQuestionMark,
+        x: 0,
+        y: 0,
+        text: { text: "AxA", alignmentX: HorizontalAlign.RIGHT },
+        maxWidth: 12,
+      });
+      expect(inkedColumns(aligned)).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
+    });
+
+    test("a space glyph with zero advance leaves no gap", () => {
+      const zeroAdvanceFont = {
+        ...font,
+        chars: { ...font.chars, " ": { ...font.chars[" "]!, xadvance: 0 } },
+      };
+      expect(measureText(zeroAdvanceFont, "A A")).toBe(8);
+
+      const image = new Jimp({ width: 20, height: 4, color: 0xffffffff });
+      image.print({ font: zeroAdvanceFont, x: 0, y: 0, text: "A A" });
+      expect(inkedColumns(image)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    });
+
+    test("other whitespace is printed and measured as a space", () => {
+      const print = (text: string) => {
+        const image = new Jimp({ width: 20, height: 4, color: 0xffffffff });
+        return inkedColumns(image.print({ font, x: 0, y: 0, text }));
+      };
+
+      expect(measureText(font, "A\u00a0A")).toBe(measureText(font, "A A"));
+      expect(print("A\u00a0A")).toEqual(print("A A"));
     });
 
     test("lines with them wrap at maxWidth", () => {
