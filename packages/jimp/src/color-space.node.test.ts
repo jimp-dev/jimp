@@ -102,6 +102,39 @@ describe("colour spaces", () => {
     expect(red.getPixelColor(0, 0)).toBe(SRGB_RED_IN_P3);
   });
 
+  test.each([0, 128, 255])(
+    "converts the background with the pixels, preserving alpha %i",
+    (alpha) => {
+      const image = new Jimp({
+        width: 1,
+        height: 1,
+        color: 0xff000000 + alpha,
+      });
+
+      expect(image.toColorSpace("display-p3")).toBe(image);
+      expect(image.background).toBe(0xea332300 + alpha);
+      expect(image.background).toBe(image.getPixelColor(0, 0));
+
+      const background = image.background;
+      image.toColorSpace("display-p3");
+      expect(image.background).toBe(background);
+
+      image.toColorSpace("srgb");
+      expect(image.background).toBe(image.getPixelColor(0, 0));
+      expect(image.background & 0xff).toBe(alpha);
+    },
+  );
+
+  test("uses the converted background when adding padding", () => {
+    const image = new Jimp({ width: 1, height: 1, color: "#ff0000" });
+
+    image.toColorSpace("display-p3").contain({ w: 3, h: 1 });
+
+    expect(image.getPixelColor(1, 0)).toBe(SRGB_RED_IN_P3);
+    expect(image.getPixelColor(0, 0)).toBe(SRGB_RED_IN_P3);
+    expect(image.getPixelColor(2, 0)).toBe(SRGB_RED_IN_P3);
+  });
+
   test("won't convert from a profile it can't read", () => {
     const image = new Jimp({ width: 1, height: 1 });
     image.iccProfile = Buffer.from("not a profile");
