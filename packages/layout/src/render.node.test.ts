@@ -339,6 +339,43 @@ describe("render", () => {
     await snapshot(image);
   });
 
+  test("percentage widths and an aspect ratio in auto-sized cards", async () => {
+    // In a column with `align: start`, each card sizes to its title: the rule
+    // under it is 100% (or 50%) of that width, and the banner stretches to it
+    // and gets its height from it
+    const titledCard = (title: string, rule: `${number}%`): LayoutNode => ({
+      type: "box",
+      padding: 12,
+      gap: 8,
+      radius: 8,
+      background: "white",
+      children: [
+        { type: "text", text: title },
+        { type: "box", width: rule, height: 3, background: "#ff5fb0" },
+        { type: "box", aspectRatio: 2, radius: 6, background: "#5cc8ff" },
+      ],
+    });
+    const image = await render(
+      {
+        type: "box",
+        padding: 16,
+        gap: 16,
+        align: "start",
+        background: "#1b1840",
+        font: bold,
+        fontSize: 18,
+        color: "#1b1840",
+        children: [
+          titledCard("Full rule", "100%"),
+          titledCard("A half rule", "50%"),
+        ],
+      },
+      { Jimp },
+    );
+
+    await snapshot(image);
+  });
+
   test("bitmap fonts", async () => {
     const font = await loadFont(SANS_16_BLACK);
     const image = await render(
