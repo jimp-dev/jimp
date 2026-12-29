@@ -530,6 +530,35 @@ describe("pool", () => {
     );
   });
 
+  test.each(["abort", "terminate"])(
+    "terminate waits for a worker already stopping after %s",
+    async (action) => {
+      const worker = new Worker(fixture("test.worker.mjs"));
+      const jimp = createJimpWorker(() => worker, { Jimp: TestJimp });
+      const controller = new AbortController();
+      let exited = false;
+
+      worker.once("exit", () => {
+        exited = true;
+      });
+
+      const task = rejection(
+        jimp.run({ input: dicePath }, { signal: controller.signal }),
+      );
+
+      if (action === "abort") {
+        controller.abort();
+      } else {
+        void jimp.terminate();
+      }
+
+      await jimp.terminate();
+
+      expect(exited).toBe(true);
+      await task;
+    },
+  );
+
   test("lets the process exit without terminate", async () => {
     const { stdout } = await promisify(execFile)(
       process.execPath,
