@@ -8,6 +8,13 @@ import { operations as Resize2 } from "./modules/resize2.js";
 
 export * from "./constants.js";
 
+/** Write resized RGBA to `result` as bytes, starting at `offset` */
+type WriteRow = (
+  data: ArrayLike<number>,
+  result: Uint8Array,
+  offset: number,
+) => void;
+
 interface ResizeClass {
   // eslint-disable-next-line @typescript-eslint/no-misused-new
   new (
@@ -17,6 +24,7 @@ interface ResizeClass {
     targetHeight: number,
     blendAlpha: boolean,
     interpolationPass: boolean,
+    writeRow: WriteRow,
     resizeCallback: (buffer: ArrayLike<number>) => void
   ): ResizeClass;
   resize(buffer: ArrayLike<number>): void;
@@ -118,46 +126,36 @@ function toPremultiplied(data: ArrayLike<number>) {
 }
 
 /** Round resized RGBA into bytes */
-function roundToBytes(data: ArrayLike<number>) {
-  if (data instanceof Uint8Array) {
-    return Buffer.from(data);
-  }
-
-  const result = Buffer.alloc(data.length);
-
+const roundToBytes: WriteRow = (data, result, offset) => {
   for (let i = 0; i < data.length; i++) {
-    result[i] = Math.round(data[i]!);
+    result[offset + i] = Math.round(data[i]!);
   }
-
-  return result;
-}
+};
 
 /**
- * Turn premultiplied RGBA back into straight RGBA. Fully transparent pixels
- * become transparent black.
+ * Turn premultiplied RGBA back into the bytes of straight RGBA. RGB is only
+ * rounded after it's divided by alpha, since rounding it before would change
+ * the color of pixels with a low alpha. Fully transparent pixels become
+ * transparent black.
  */
-function unpremultiplyAlpha(data: ArrayLike<number>) {
-  const result = Buffer.alloc(data.length);
-
+const unpremultiplyAlpha: WriteRow = (data, result, offset) => {
   for (let i = 0; i < data.length; i += 4) {
     const a = Math.min(255, Math.max(0, Math.round(data[i + 3]!)));
 
-    result[i + 3] = a;
+    result[offset + i + 3] = a;
 
     if (a === 0) {
       continue;
     }
 
     for (let k = 0; k < 3; k++) {
-      result[i + k] = Math.min(
+      result[offset + i + k] = Math.min(
         255,
         Math.max(0, Math.round((data[i + k]! * 255) / data[i + 3]!)),
       );
     }
   }
-
-  return result;
-}
+};
 
 export const methods = {
   /**
@@ -219,6 +217,7 @@ export const methods = {
       // Images with transparency are resized with their colors premultiplied
       // by alpha, so transparent pixels don't darken their neighbors
       const premultiply = premultiplyAlpha && hasTransparency(data);
+      const writeRow = premultiply ? unpremultiplyAlpha : roundToBytes;
       const resize = new (Resize as unknown as Constructable<ResizeClass>)(
         image.bitmap.width,
         image.bitmap.height,
@@ -226,10 +225,16 @@ export const methods = {
         h,
         true,
         true,
+        writeRow,
         (buffer: ArrayLike<number>) => {
-          image.bitmap.data = premultiply
-            ? unpremultiplyAlpha(buffer)
-            : roundToBytes(buffer);
+          if (buffer instanceof Uint8Array) {
+            image.bitmap.data = Buffer.from(buffer);
+          } else {
+            // Only the width changed, so no rows were written yet
+            image.bitmap.data = Buffer.alloc(buffer.length);
+            writeRow(buffer, image.bitmap.data, 0);
+          }
+
           image.bitmap.width = w;
           image.bitmap.height = h;
         },
