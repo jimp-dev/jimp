@@ -346,6 +346,16 @@ function fromHsl(hue: number, saturation: number, lightness: number) {
 }
 
 /**
+ * Multiplies a channel and rounds it. A factor below 1 lowers it by at least 1,
+ * so that repeated calls reach 0 instead of rounding back to the same value.
+ */
+function scaleChannel(value: number, factor: number) {
+  const scaled = Math.round(limit255(value * factor));
+
+  return factor < 1 && scaled === value ? Math.max(0, value - 1) : scaled;
+}
+
+/**
  * The grey value `greyscale()` gives a pixel: its Rec. 709 luminance, rounded
  * to the nearest integer. Rounding (rather than truncating) keeps grey pixels
  * the same, since the weights' floating point sum is a little under 1.
@@ -926,9 +936,15 @@ export const methods = {
     }
 
     image.scan((_, __, idx) => {
-      image.bitmap.data[idx]! = limit255(image.bitmap.data[idx]! * val);
-      image.bitmap.data[idx + 1]! = limit255(image.bitmap.data[idx + 1]! * val);
-      image.bitmap.data[idx + 2]! = limit255(image.bitmap.data[idx + 2]! * val);
+      image.bitmap.data[idx] = scaleChannel(image.bitmap.data[idx]!, val);
+      image.bitmap.data[idx + 1] = scaleChannel(
+        image.bitmap.data[idx + 1]!,
+        val,
+      );
+      image.bitmap.data[idx + 2] = scaleChannel(
+        image.bitmap.data[idx + 2]!,
+        val,
+      );
     });
 
     return image;
@@ -1169,8 +1185,7 @@ export const methods = {
     }
 
     image.scan((_, __, idx) => {
-      const v = image.bitmap.data[idx + 3]! * f;
-      image.bitmap.data[idx + 3] = v;
+      image.bitmap.data[idx + 3] = scaleChannel(image.bitmap.data[idx + 3]!, f);
     });
 
     return image;
@@ -1203,10 +1218,15 @@ export const methods = {
       const green = r * 0.349 + g * 0.686 + b * 0.168;
       const blue = r * 0.272 + g * 0.534 + b * 0.131;
 
-      image.bitmap.data[idx] = (red < 255 ? red : 255) * t + r * (1 - t);
-      image.bitmap.data[idx + 1] =
-        (green < 255 ? green : 255) * t + g * (1 - t);
-      image.bitmap.data[idx + 2] = (blue < 255 ? blue : 255) * t + b * (1 - t);
+      image.bitmap.data[idx] = Math.round(
+        (red < 255 ? red : 255) * t + r * (1 - t),
+      );
+      image.bitmap.data[idx + 1] = Math.round(
+        (green < 255 ? green : 255) * t + g * (1 - t),
+      );
+      image.bitmap.data[idx + 2] = Math.round(
+        (blue < 255 ? blue : 255) * t + b * (1 - t),
+      );
     });
 
     return image;

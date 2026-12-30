@@ -240,6 +240,43 @@ describe("brightness", () => {
 
     expect(image.brightness(0.2).bitmap).toMatchSnapshot();
   });
+
+  test("rounds to the nearest integer", () => {
+    const image = new jimp({ width: 1, height: 1, color: 0x646464ff });
+
+    // 100 * 0.29 is 28.999999999999996 in floating point
+    expect([...image.brightness(0.29).bitmap.data]).toEqual([29, 29, 29, 255]);
+  });
+
+  test("reaches black when it is repeated", () => {
+    const image = new jimp({ width: 1, height: 1, color: 0xffffffff });
+
+    for (let i = 0; i < 255; i++) {
+      image.brightness(0.99);
+    }
+
+    expect([...image.bitmap.data]).toEqual([0, 0, 0, 255]);
+  });
+});
+
+describe("opacity", () => {
+  test("rounds to the nearest integer", () => {
+    const image = () => new jimp({ width: 1, height: 1, color: 0x000000ff });
+
+    expect(image().opacity(0.7).bitmap.data[3]).toBe(179); // 178.5
+    // 1 - 0.8 is 0.19999999999999996 in floating point
+    expect(image().fade(0.8).bitmap.data[3]).toBe(51);
+  });
+
+  test("reaches 0 when it is repeated", () => {
+    const image = new jimp({ width: 1, height: 1, color: 0x000000ff });
+
+    for (let i = 0; i < 255; i++) {
+      image.fade(0.01);
+    }
+
+    expect(image.bitmap.data[3]).toBe(0);
+  });
 });
 
 describe("contrast", () => {
