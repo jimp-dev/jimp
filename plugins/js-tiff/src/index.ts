@@ -282,6 +282,11 @@ function validatePage(
 }
 
 const COMPRESSION_JPEG = 7;
+/** LZW and Deflate, the compressions that utif2 decodes and libtiff uses a predictor with */
+const COMPRESSIONS_WITH_PREDICTOR = [5, 8, 32946];
+const PREDICTOR_NONE = 1;
+const PREDICTOR_HORIZONTAL = 2;
+const PREDICTOR_FLOATING_POINT = 3;
 const PHOTOMETRIC_WHITE_IS_ZERO = 0;
 const PHOTOMETRIC_BLACK_IS_ZERO = 1;
 const PHOTOMETRIC_RGB = 2;
@@ -622,6 +627,139 @@ function isFourSampleJpeg(page: IFD) {
 }
 
 /**
+ * utif2 undoes the horizontal predictor of 32 bit samples as if they were
+ * bytes, and doesn't undo the floating point predictor at all.
+ */
+function hasPredicted32BitSamples(page: IFD) {
+  const predictor = getTagValue(page, 317);
+
+  return (
+    getTagValue(page, 258) === 32 &&
+    COMPRESSIONS_WITH_PREDICTOR.includes(getTagValue(page, 259) ?? 1) &&
+    (predictor === PREDICTOR_HORIZONTAL ||
+      predictor === PREDICTOR_FLOATING_POINT)
+  );
+}
+
+/**
+ * Undo the predictor of a row of 32 bit samples in place.
+ *
+ * - Horizontal: every sample is stored as the difference to the same sample of
+ *   the pixel to its left, as integers that wrap around.
+ * - Floating point: the row holds the highest byte of every sample, then the
+ *   next byte of every sample and so on, whatever the byte order of the file
+ *   is. Then every byte is stored as the difference to the one
+ *   `samplesPerPixel` before it. See Adobe's TIFF Technical Note 3.
+ */
+function undoPredictor(
+  row: Uint8Array,
+  predictor: number,
+  samplesPerPixel: number,
+  littleEndian: boolean
+) {
+  if (predictor === PREDICTOR_HORIZONTAL) {
+    const view = new DataView(row.buffer, row.byteOffset, row.byteLength);
+    const bytesPerPixel = samplesPerPixel * 4;
+
+    for (let i = bytesPerPixel; i < row.length; i += 4) {
+      const left = view.getUint32(i - bytesPerPixel, littleEndian);
+
+      view.setUint32(i, view.getUint32(i, littleEndian) + left, littleEndian);
+    }
+
+    return;
+  }
+
+  const bytes = row.slice();
+  const samples = row.length / 4;
+
+  for (let i = samplesPerPixel; i < bytes.length; i++) {
+    bytes[i] = bytes[i]! + bytes[i - samplesPerPixel]!;
+  }
+
+  for (let i = 0; i < samples; i++) {
+    for (let byte = 0; byte < 4; byte++) {
+      row[i * 4 + (littleEndian ? 3 - byte : byte)] =
+        bytes[byte * samples + i]!;
+    }
+  }
+}
+
+/**
+ * Decode a page that passes hasPredicted32BitSamples. The rows of a tile are
+ * predicted over the width of the tile, including the part that is outside of
+ * the image, so undo the predictor before the strips or tiles are put together.
+ */
+function decodePredicted32Bit(
+  data: Buffer,
+  page: IFD,
+  width: number,
+  height: number
+) {
+  const predictor = getTagValue(page, 317)!;
+  const samplesPerPixel = getTagValue(page, 277) ?? 1;
+  const littleEndian = data[0] === 0x49;
+  const isTiled = page.t322 !== undefined;
+  const chunkWidth = isTiled ? getTagValue(page, 322)! : width;
+  const chunkHeight = isTiled
+    ? getTagValue(page, 323)!
+    : Math.min(getTagValue(page, 278) ?? height, height);
+  const offsets = page[isTiled ? "t324" : "t273"] as number[];
+  const byteCounts = page[isTiled ? "t325" : "t279"] as number[];
+  const columns = Math.ceil(width / chunkWidth);
+  const chunks = columns * Math.ceil(height / chunkHeight);
+  const bytesPerPixel = samplesPerPixel * 4;
+  const chunkBytesPerRow = chunkWidth * bytesPerPixel;
+  const pixels = new Uint8Array(width * height * bytesPerPixel);
+
+  for (let i = 0; i < Math.min(offsets.length, chunks); i++) {
+    // utif2 copies all the data it's given, so only pass it this strip or tile
+    const stored = data.subarray(offsets[i], offsets[i]! + byteCounts[i]!);
+    const chunk = {
+      t256: [chunkWidth],
+      t257: [chunkHeight],
+      t258: page.t258,
+      t259: page.t259,
+      t273: [0],
+      t277: [samplesPerPixel],
+      t279: [stored.length],
+      t317: [PREDICTOR_NONE],
+    } as Partial<IFD> as IFD;
+
+    utif.decodeImage(stored, chunk);
+
+    const left = (i % columns) * chunkWidth;
+    const top = Math.floor(i / columns) * chunkHeight;
+    const rows = Math.min(chunkHeight, height - top);
+    const bytesPerRow = Math.min(chunkWidth, width - left) * bytesPerPixel;
+
+    for (let y = 0; y < rows; y++) {
+      const start = y * chunkBytesPerRow;
+      const row = chunk.data.subarray(start, start + chunkBytesPerRow);
+
+      undoPredictor(row, predictor, samplesPerPixel, littleEndian);
+      pixels.set(
+        row.subarray(0, bytesPerRow),
+        ((top + y) * width + left) * bytesPerPixel
+      );
+    }
+  }
+
+  page.width = width;
+  page.height = height;
+  page.data = pixels;
+}
+
+/** Decode the samples of a page or plane that utif2 can lay out itself */
+function decodeSamples(data: Buffer, page: IFD, width: number, height: number) {
+  if (hasPredicted32BitSamples(page)) {
+    decodePredicted32Bit(data, page, width, height);
+  } else {
+    utif.decodeImage(data, page);
+  }
+}
+
+/**
  * PlanarConfiguration 2 stores each sample in its own strips or tiles: all of
  * the red ones, then all of the green ones and so on. utif2 ignores the tag and
  * reads them as interleaved pixels. Decode each plane as an image with one
@@ -673,7 +811,7 @@ function decodePlanes(data: Buffer, page: IFD, width: number, height: number) {
       }
     }
 
-    utif.decodeImage(data, plane);
+    decodeSamples(data, plane, width, height);
 
     for (let i = 0; i < width * height; i++) {
       for (let byte = 0; byte < bytesPerSample; byte++) {
@@ -750,7 +888,7 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
   } else if (isFourSampleJpeg(page)) {
     decodeFourSampleJpeg(data, page, width!, height!);
   } else {
-    utif.decodeImage(data, page);
+    decodeSamples(data, page, width!, height!);
   }
 
   normalizeFloatSamples(data, page);
