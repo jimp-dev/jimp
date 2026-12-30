@@ -82,6 +82,43 @@ const images: ImageQuantization[] = [
   "sierra-lite",
 ];
 
+describe("PointContainer", () => {
+  const rgba = new Uint8Array([255, 0, 0, 255, 0, 0, 255, 128]);
+
+  test.each([0, 1, 4])(
+    "only reads the RGBA view at byte offset %i",
+    (offset) => {
+      const bytes = new Uint8Array(16).fill(0xaa);
+      const view = bytes.subarray(offset, offset + rgba.length);
+      view.set(rgba);
+
+      for (const input of [
+        view,
+        new Uint8ClampedArray(bytes.buffer, offset, 8),
+      ]) {
+        const points = fork.utils.PointContainer.fromUint8Array(input, 2, 1);
+
+        expect(points.toUint8Array()).toEqual(rgba);
+      }
+    },
+  );
+
+  test("rejects an incomplete RGBA pixel", () => {
+    expect(() =>
+      fork.utils.PointContainer.fromUint8Array(new Uint8Array(5), 1, 1),
+    ).toThrow(RangeError);
+  });
+
+  test("reads a Buffer starting between 32-bit boundaries", () => {
+    const view = Buffer.alloc(10, 0xaa).subarray(1, 9);
+    view.set(rgba);
+
+    const points = fork.utils.PointContainer.fromBuffer(view, 2, 1);
+
+    expect(points.toUint8Array()).toEqual(rgba);
+  });
+});
+
 describe("gives the same pixels as image-q", () => {
   const compare = (
     ...options: [ColorDistanceFormula, PaletteQuantization, ImageQuantization]

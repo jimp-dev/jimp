@@ -101,10 +101,8 @@ function getPalette(
     return undefined;
   }
 
-  // image-q reads the whole backing ArrayBuffer, so pass a copy that
-  // starts at offset 0 instead of a view into a possibly pooled Buffer
   const points = utils.PointContainer.fromUint8Array(
-    new Uint8Array(image.data),
+    image.data,
     image.width,
     image.height,
   );
