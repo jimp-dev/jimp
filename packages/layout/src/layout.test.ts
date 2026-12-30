@@ -2,7 +2,13 @@ import { describe, expect, test } from "vitest";
 import { createJimp } from "@jimp/core";
 import type { BmFont } from "@jimp/plugin-print";
 
-import { distribute } from "./layout.js";
+import {
+  distribute,
+  hasWidthDependency,
+  layOut,
+  resolveTree,
+  type ResolvedNode,
+} from "./layout.js";
 import {
   Box,
   Image,
@@ -130,6 +136,375 @@ describe("sizing", () => {
         }),
       ),
     ).toStrictEqual([{ x: 10, y: 10, width: 45, height: 40 }]);
+  });
+
+  // Checked against Chromium
+  test("percentage widths in an auto-sized box are of the width it ends up with", async () => {
+    const underlined = (width: LayoutNode["width"]) =>
+      block({
+        font: mono,
+        padding: 10,
+        children: [Text({ children: "Title" }), block({ width, height: 2 })],
+      });
+    const [full, half] = await childBoxes(
+      block({
+        align: "start",
+        children: [underlined("100%"), underlined("50%")],
+      }),
+    );
+
+    expect(full).toMatchObject({
+      width: 70,
+      children: [
+        { x: 10, width: 50 },
+        { x: 10, width: 50, height: 2 },
+      ],
+    });
+    expect(half).toMatchObject({
+      width: 70,
+      children: [{ width: 50 }, { x: 10, width: 25, height: 2 }],
+    });
+  });
+
+  test("percentages of an auto-sized box's width limit its children", async () => {
+    expect(
+      await childBoxes(
+        block({
+          align: "start",
+          children: [
+            block({
+              children: [
+                block({ width: 80, height: 10 }),
+                block({ minWidth: "25%", alignSelf: "end", height: 10 }),
+                block({ width: 60, maxWidth: "50%", height: 10 }),
+              ],
+            }),
+          ],
+        }),
+      ),
+    ).toMatchObject([
+      {
+        width: 80,
+        height: 30,
+        children: [
+          { x: 0, width: 80 },
+          { x: 60, width: 20 },
+          { x: 0, width: 40 },
+        ],
+      },
+    ]);
+  });
+
+  test("an auto-sized box fits a stretched child with an aspect ratio", async () => {
+    expect(
+      await childBoxes(
+        block({
+          align: "start",
+          children: [
+            block({
+              children: [
+                block({ width: 120, height: 20 }),
+                block({ aspectRatio: 2 }),
+              ],
+            }),
+          ],
+        }),
+        200,
+        200,
+      ),
+    ).toStrictEqual([
+      {
+        x: 0,
+        y: 0,
+        width: 120,
+        height: 80,
+        children: [
+          { x: 0, y: 0, width: 120, height: 20 },
+          { x: 0, y: 20, width: 120, height: 60 },
+        ],
+      },
+    ]);
+  });
+
+  test("nested width dependencies in an auto-sized column need a second pass", async () => {
+    const result = await layout(
+      block({
+        children: [
+          block({ width: 200, height: 50 }),
+          block({ children: [block({ aspectRatio: 1 })] }),
+        ],
+      }),
+    );
+
+    expect(boxes(result)).toStrictEqual({
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 250,
+      children: [
+        { x: 0, y: 0, width: 200, height: 50 },
+        {
+          x: 0,
+          y: 50,
+          width: 200,
+          height: 200,
+          children: [{ x: 0, y: 50, width: 200, height: 200 }],
+        },
+      ],
+    });
+  });
+
+  test("only children whose width depends on the box need a second layout pass", () => {
+    const child = (
+      props: Record<string, unknown>,
+      children: ResolvedNode[] = [],
+      type: "box" | "text" | "image" = "box",
+    ) =>
+      ({
+        node: { type, ...props },
+        children,
+      }) as unknown as ResolvedNode;
+
+    expect(hasWidthDependency(child({}))).toBe(false);
+    expect(hasWidthDependency(child({ width: 80 }))).toBe(false);
+    expect(hasWidthDependency(child({ width: "auto" }))).toBe(false);
+    expect(hasWidthDependency(child({ width: "50%" }))).toBe(true);
+    expect(hasWidthDependency(child({ minWidth: "25%" }))).toBe(true);
+    expect(hasWidthDependency(child({ maxWidth: "50%" }))).toBe(true);
+    expect(hasWidthDependency(child({ aspectRatio: 2 }))).toBe(true);
+    expect(hasWidthDependency(child({}, [child({ width: "50%" })]))).toBe(true);
+    expect(hasWidthDependency(child({}, [child({ aspectRatio: 2 })]))).toBe(
+      true,
+    );
+    expect(hasWidthDependency(child({}, [child({ minWidth: "25%" })]))).toBe(
+      true,
+    );
+    expect(hasWidthDependency(child({}, [child({ maxWidth: "50%" })]))).toBe(
+      true,
+    );
+    expect(hasWidthDependency(child({}, [], "image"))).toBe(true);
+    expect(hasWidthDependency(child({ height: 20 }, [], "image"))).toBe(true);
+    expect(hasWidthDependency(child({ width: 40 }, [], "image"))).toBe(false);
+    expect(hasWidthDependency(child({ width: "50%" }, [], "image"))).toBe(true);
+    expect(hasWidthDependency(child({}, [child({}, [], "image")]))).toBe(true);
+    expect(hasWidthDependency(child({}, [], "text"))).toBe(true);
+    expect(hasWidthDependency(child({ height: 20 }, [], "text"))).toBe(true);
+    expect(hasWidthDependency(child({ width: 80 }, [], "text"))).toBe(false);
+    expect(hasWidthDependency(child({}, [child({}, [], "text")]))).toBe(true);
+    expect(hasWidthDependency(child({ direction: "row", wrap: true }))).toBe(
+      true,
+    );
+    expect(
+      hasWidthDependency(child({ direction: "row", wrap: true, height: 20 })),
+    ).toBe(true);
+    expect(hasWidthDependency(child({ direction: "row" }))).toBe(false);
+    expect(hasWidthDependency(child({ wrap: true }))).toBe(false);
+    expect(
+      hasWidthDependency(child({}, [child({ direction: "row", wrap: true })])),
+    ).toBe(true);
+    expect(
+      hasWidthDependency(child({ position: "absolute", width: "100%" })),
+    ).toBe(false);
+    expect(
+      hasWidthDependency(child({ position: "absolute", aspectRatio: 2 })),
+    ).toBe(false);
+    expect(
+      hasWidthDependency(child({ position: "absolute" }, [], "image")),
+    ).toBe(false);
+    expect(
+      hasWidthDependency(child({ position: "absolute" }, [], "text")),
+    ).toBe(false);
+    expect(
+      hasWidthDependency(
+        child({ position: "absolute" }, [
+          child({ direction: "row", wrap: true }),
+        ]),
+      ),
+    ).toBe(false);
+    expect(
+      hasWidthDependency(
+        child({ position: "absolute" }, [child({ aspectRatio: 2 })]),
+      ),
+    ).toBe(false);
+    expect(
+      hasWidthDependency(
+        child({}, [child({ position: "absolute" }, [child({ width: "50%" })])]),
+      ),
+    ).toBe(false);
+  });
+
+  test("nested percentage widths and aspect ratios use an auto-sized column's final width", async () => {
+    const result = await layout(
+      block({
+        children: [
+          block({ width: 200, height: 50 }),
+          block({
+            children: [
+              block({ width: "50%", height: 10 }),
+              block({ width: 150, maxWidth: "50%", height: 10 }),
+              block({ minWidth: "50%", alignSelf: "end", height: 10 }),
+              block({ width: "50%", aspectRatio: 1 }),
+            ],
+          }),
+        ],
+      }),
+    );
+
+    expect(boxes(result)).toStrictEqual({
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 180,
+      children: [
+        { x: 0, y: 0, width: 200, height: 50 },
+        {
+          x: 0,
+          y: 50,
+          width: 200,
+          height: 130,
+          children: [
+            { x: 0, y: 50, width: 100, height: 10 },
+            { x: 0, y: 60, width: 100, height: 10 },
+            { x: 100, y: 70, width: 100, height: 10 },
+            { x: 0, y: 80, width: 100, height: 100 },
+          ],
+        },
+      ],
+    });
+  });
+
+  test("nested absolute subtrees don't trigger a second pass", async () => {
+    const tree = block({
+      children: [
+        block({ width: 200, height: 50 }),
+        block({
+          children: [
+            block({
+              position: "absolute",
+              width: "50%",
+              aspectRatio: 1,
+            }),
+          ],
+        }),
+      ],
+    });
+    const root = await resolveTree(tree, {}, () => {
+      throw new Error("no images");
+    });
+    const result = boxes(await layout(tree));
+
+    layOut(root, {});
+    expect(root.children[1]!.hasWidthDependency).toBe(false);
+    expect(hasWidthDependency(root)).toBe(false);
+    expect(result).toStrictEqual({
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 50,
+      children: [
+        { x: 0, y: 0, width: 200, height: 50 },
+        {
+          x: 0,
+          y: 50,
+          width: 200,
+          height: 0,
+          children: [{ x: 0, y: 50, width: 100, height: 100 }],
+        },
+      ],
+    });
+  });
+
+  test("an auto-sized column wraps text at a constrained width", async () => {
+    const result = await layout(
+      block({
+        font: mono,
+        children: [
+          block({
+            height: 80,
+            minWidth: 80,
+            maxWidth: 120,
+            padding: [2, 6],
+            justify: "end",
+            alignSelf: "end",
+            children: [
+              Text({
+                children: "a b c d e f g h i j",
+                maxLines: 2,
+                alignSelf: "stretch",
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
+
+    expect(boxes(result)).toStrictEqual({
+      x: 0,
+      y: 0,
+      width: 120,
+      height: 80,
+      children: [
+        {
+          x: 0,
+          y: 0,
+          width: 120,
+          height: 80,
+          children: [{ x: 6, y: 38, width: 108, height: 40 }],
+        },
+      ],
+    });
+  });
+
+  test("an auto-sized column wraps a row at the column's final width", async () => {
+    const result = await layout(
+      block({
+        maxWidth: 100,
+        children: [
+          block({
+            direction: "row",
+            wrap: true,
+            children: [
+              block({ width: 80, height: 20 }),
+              block({ width: 80, height: 20 }),
+            ],
+          }),
+        ],
+      }),
+    );
+
+    expect(boxes(result)).toStrictEqual({
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 40,
+      children: [
+        {
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 40,
+          children: [
+            { x: 0, y: 0, width: 80, height: 20 },
+            { x: 0, y: 20, width: 80, height: 20 },
+          ],
+        },
+      ],
+    });
+  });
+
+  test("a plain auto-sized column skips the second layout pass", async () => {
+    const root = await resolveTree(
+      block({ children: [block({ width: 200, height: 50 })] }),
+      {},
+      () => {
+        throw new Error("no images");
+      },
+    );
+
+    layOut(root, {});
+    // First pass asks for the flex basis and the final frame; a second pass
+    // would lay the child out again with the box's width as its baseWidth.
+    expect(root.children[0]!.cache.size).toBe(2);
   });
 
   test("min and max sizes win over the size", async () => {
@@ -1393,6 +1768,56 @@ describe("images", () => {
     expect(
       await childBoxes(block({ children: [{ type: "image", src: picture }] })),
     ).toStrictEqual([{ x: 0, y: 0, width: 200, height: 100 }]);
+  });
+
+  test("use the width of an auto-sized column's sibling", async () => {
+    const result = await layout(
+      block({
+        children: [
+          block({ width: 200, height: 50 }),
+          { type: "image", src: picture },
+        ],
+      }),
+    );
+
+    expect(boxes(result)).toStrictEqual({
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 150,
+      children: [
+        { x: 0, y: 0, width: 200, height: 50 },
+        { x: 0, y: 50, width: 200, height: 100 },
+      ],
+    });
+  });
+
+  test("use the width of an auto-sized column's sibling when nested", async () => {
+    const result = await layout(
+      block({
+        children: [
+          block({ width: 200, height: 50 }),
+          block({ children: [{ type: "image", src: picture }] }),
+        ],
+      }),
+    );
+
+    expect(boxes(result)).toStrictEqual({
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 150,
+      children: [
+        { x: 0, y: 0, width: 200, height: 50 },
+        {
+          x: 0,
+          y: 50,
+          width: 200,
+          height: 100,
+          children: [{ x: 0, y: 50, width: 200, height: 100 }],
+        },
+      ],
+    });
   });
 
   test("are read with the Jimp class", async () => {
