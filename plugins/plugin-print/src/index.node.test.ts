@@ -25,6 +25,40 @@ function createFontFile(page: string) {
   ].join("\n");
 }
 
+/**
+ * A font in BMFont's binary format with a 4x4 glyph for é that sits 1 pixel
+ * above the line, so some of its bytes aren't valid UTF-8.
+ */
+function createBinaryFont(page: string) {
+  const block = (id: number, data: Buffer) => {
+    const header = Buffer.alloc(5);
+    header.writeUInt8(id, 0);
+    header.writeInt32LE(data.length, 1);
+    return Buffer.concat([header, data]);
+  };
+  const info = Buffer.alloc(15); // all zeros, with an empty face name
+  const common = Buffer.alloc(15);
+  common.writeUInt16LE(4, 0); // lineHeight
+  common.writeUInt16LE(4, 2); // base
+  common.writeUInt16LE(4, 4); // scaleW
+  common.writeUInt16LE(4, 6); // scaleH
+  common.writeUInt16LE(1, 8); // pages
+  const char = Buffer.alloc(20);
+  char.writeUInt32LE(0xe9, 0); // id
+  char.writeUInt16LE(4, 8); // width
+  char.writeUInt16LE(4, 10); // height
+  char.writeInt16LE(-1, 14); // yoffset
+  char.writeInt16LE(4, 16); // xadvance
+
+  return Buffer.concat([
+    Buffer.from([66, 77, 70, 3]),
+    block(1, info),
+    block(2, common),
+    block(3, Buffer.from(`${page}\0`)),
+    block(4, char),
+  ]);
+}
+
 const EMOJI = "😀"; // U+1F600, outside the BMP
 const KANJI = "日"; // U+65E5
 
@@ -350,6 +384,30 @@ describe("Write text over image", function () {
       expect(image.getPixelColor(4, 0)).toBe(0xff0000ff);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("loadFont reads a binary font from a URL", async () => {
+    const page = await new Jimp({
+      width: 4,
+      height: 4,
+      color: 0xff0000ff,
+    }).getBuffer("image/png");
+    const data = createBinaryFont("page.png");
+    const server = http.createServer((req, res) => {
+      res.end(req.url === "/page.png" ? page : data);
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+
+    try {
+      const { port } = server.address() as AddressInfo;
+      const font = await loadFont(`http://localhost:${port}/font.fnt`);
+
+      expect(Object.keys(font.chars)).toEqual(["é"]);
+      expect(font.chars["é"]!.yoffset).toBe(-1);
+    } finally {
+      server.close();
     }
   });
 
