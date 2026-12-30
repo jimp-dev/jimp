@@ -53,6 +53,12 @@ export interface RemoteSourceOptions extends FetchOptions {
   allowedHosts: string[];
 }
 
+// Cancelling one branch of a split body can wait for the other consumer.
+// Start cleanup without letting it delay or replace the response.
+function cancelBody(body: { cancel(): Promise<void> } | null) {
+  void body?.cancel().catch(() => {});
+}
+
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 function fetchError(url: URL, cause: unknown) {
@@ -65,7 +71,7 @@ async function readLimited(response: Response, maxBytes: number, url: URL) {
   const length = Number(response.headers.get("Content-Length"));
 
   if (length > maxBytes) {
-    await response.body?.cancel();
+    cancelBody(response.body);
     throw new ImageHandlerError(
       413,
       `The source image is ${length} bytes, the most is ${maxBytes}`,
@@ -96,7 +102,7 @@ async function readLimited(response: Response, maxBytes: number, url: URL) {
     size += value.byteLength;
 
     if (size > maxBytes) {
-      await reader.cancel();
+      cancelBody(reader);
       throw new ImageHandlerError(
         413,
         `The source image is over the most of ${maxBytes} bytes`,
@@ -143,7 +149,7 @@ async function fetchImage(
     }
 
     if (REDIRECTS.has(response.status)) {
-      await response.body?.cancel();
+      cancelBody(response.body);
 
       const location = response.headers.get("Location");
       const next = location ? new URL(location, url) : undefined;
@@ -160,12 +166,12 @@ async function fetchImage(
     }
 
     if (response.status === 404 || response.status === 410) {
-      await response.body?.cancel();
+      cancelBody(response.body);
       return null;
     }
 
     if (!response.ok) {
-      await response.body?.cancel();
+      cancelBody(response.body);
       throw new ImageHandlerError(
         502,
         `${url} responded with ${response.status}`,
