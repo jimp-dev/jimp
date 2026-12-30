@@ -156,12 +156,16 @@ function getOffsets(
  *
  * `order` is the order of the additions. It can change the rounding of the sum,
  * so each method keeps the order that it always had.
+ *
+ * With `weightByAlpha` red, green and blue are also multiplied by each pixel's
+ * alpha. Divide them by the summed alpha to get the color.
  */
 function createKernelSum(
   { bitmap }: JimpClass,
   kernel: number[][],
   order: "by-row" | "by-column",
   edgeHandling = Edge.EXTEND,
+  weightByAlpha = false,
 ) {
   const { data, width, height } = bitmap;
   const rows = kernel.length;
@@ -204,10 +208,13 @@ function createKernelSum(
       const idx = rowOffset + colOffset;
       const weight = weights[i]!;
 
-      r += data[idx]! * weight;
-      g += data[idx + 1]! * weight;
-      b += data[idx + 2]! * weight;
-      a += data[idx + 3]! * weight;
+      const alpha = data[idx + 3]! * weight;
+      const colorWeight = weightByAlpha ? alpha : weight;
+
+      r += data[idx]! * colorWeight;
+      g += data[idx + 1]! * colorWeight;
+      b += data[idx + 2]! * colorWeight;
+      a += alpha;
     }
 
     sum[0] = r;
@@ -1446,8 +1453,19 @@ export const methods = {
     const { data, width } = image.bitmap;
     const region = clampRegion(image, x, y, w, h);
     const rowLength = region.w * 4;
-    const getSum = createKernelSum(clone(image), kernel, "by-column");
-    let color!: Float64Array;
+    // Colors are weighted by alpha, so the hidden color of transparent pixels
+    // doesn't bleed into the blocks at the edges of a shape
+    const getSum = createKernelSum(
+      clone(image),
+      kernel,
+      "by-column",
+      Edge.EXTEND,
+      true,
+    );
+    let red = 0;
+    let green = 0;
+    let blue = 0;
+    let alpha = 0;
     let lastBlockY = -1;
 
     for (let row = region.y; row < region.y + region.h; row++) {
@@ -1468,14 +1486,21 @@ export const methods = {
         const blockX = Math.round(size * Math.floor(col / size));
 
         if (blockX !== lastBlockX) {
-          color = getSum(blockX, blockY);
+          const sum = getSum(blockX, blockY);
+          // Fully transparent blocks become transparent black
+          const total = sum[3]! || 1;
+
+          red = Math.round(sum[0]! / total);
+          green = Math.round(sum[1]! / total);
+          blue = Math.round(sum[2]! / total);
+          alpha = Math.round(sum[3]!);
           lastBlockX = blockX;
         }
 
-        data[idx++] = Math.round(color[0]!);
-        data[idx++] = Math.round(color[1]!);
-        data[idx++] = Math.round(color[2]!);
-        data[idx++] = Math.round(color[3]!);
+        data[idx++] = red;
+        data[idx++] = green;
+        data[idx++] = blue;
+        data[idx++] = alpha;
       }
     }
 

@@ -197,6 +197,15 @@ function getTagValue(page: IFD, tag: number) {
 }
 
 /**
+ * The compressions that utif2 can decode. It leaves the pixels of any other
+ * one at 0, so the image would come out black.
+ */
+const SUPPORTED_COMPRESSIONS = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 32767, 32773, 32809, 32946, 34316, 34676, 34713,
+  34892,
+];
+
+/**
  * utif2's decodeImage allocates height * ceil(width * bitsPerPixel / 8) bytes
  * for the decompressed data, and for tiled images a buffer the size of a tile.
  * Check those sizes before decoding.
@@ -220,8 +229,13 @@ function validatePage(
     );
   }
 
-  // Mirrors how utif2's decodeImage works out the bits per pixel
   const compression = getTagValue(page, 259) ?? 1;
+
+  if (!SUPPORTED_COMPRESSIONS.includes(compression)) {
+    throw new Error(`Unsupported TIFF compression ${compression}`);
+  }
+
+  // Mirrors how utif2's decodeImage works out the bits per pixel
   const bitsPerSample = getTagValue(page, 258) ?? 1;
   const stripByteCount = getTagValue(page, 279);
   const rowsPerStrip = getTagValue(page, 278);
@@ -276,6 +290,7 @@ const EXTRA_SAMPLES_ASSOCIATED_ALPHA = 1;
 const EXTRA_SAMPLES_UNASSOCIATED_ALPHA = 2;
 const PLANAR_CONFIGURATION_CONTIG = 1;
 const PLANAR_CONFIGURATION_SEPARATE = 2;
+const SAMPLE_FORMAT_FLOAT = 3;
 
 /**
  * utif2's toRGBA8 reads `window.UDOC` for CMYK images, which throws in Node.
@@ -331,10 +346,11 @@ function cmykToRGBA8(page: IFD) {
  * utif2's toRGBA8 reads grayscale as if each pixel had one sample, and makes
  * every pixel opaque. With an extra sample, 8 bit BlackIsZero images lose
  * their alpha, and 16 bit and WhiteIsZero images read the extra sample as the
- * gray of the next pixel. Convert 8 and 16 bit grayscale with extra samples
- * here instead.
+ * gray of the next pixel. It also leaves 4 bit BlackIsZero and 2 bit
+ * WhiteIsZero images transparent. Convert 8 and 16 bit grayscale with extra
+ * samples, and all 2 and 4 bit grayscale, here instead.
  */
-function isGrayWithExtraSamples(page: IFD) {
+function isGrayToConvert(page: IFD) {
   const photometric = getTagValue(page, 262);
   const bitsPerSample = getTagValue(page, 258) ?? 1;
   const samplesPerPixel = getTagValue(page, 277) ?? 1;
@@ -342,19 +358,21 @@ function isGrayWithExtraSamples(page: IFD) {
   return (
     (photometric === PHOTOMETRIC_WHITE_IS_ZERO ||
       photometric === PHOTOMETRIC_BLACK_IS_ZERO) &&
-    (bitsPerSample === 8 || bitsPerSample === 16) &&
-    samplesPerPixel > 1
+    (bitsPerSample === 2 ||
+      bitsPerSample === 4 ||
+      ((bitsPerSample === 8 || bitsPerSample === 16) && samplesPerPixel > 1))
   );
 }
 
 /**
- * Convert a page that passes isGrayWithExtraSamples. As libtiff does, the
- * first extra sample is alpha only if ExtraSamples says so. utif2 has already
- * decoded 16 bit samples to little endian.
+ * Convert a page that passes isGrayToConvert. As libtiff does, the first extra
+ * sample is alpha only if ExtraSamples says so. utif2 has already decoded 16
+ * bit samples to little endian. 2 and 4 bit samples are packed, the first one in
+ * the highest bits, and every row starts at a new byte.
  */
 function grayToRGBA8(page: IFD) {
   const bitsPerSample = getTagValue(page, 258)!;
-  const samplesPerPixel = getTagValue(page, 277)!;
+  const samplesPerPixel = getTagValue(page, 277) ?? 1;
   const whiteIsZero = getTagValue(page, 262) === PHOTOMETRIC_WHITE_IS_ZERO;
   const extraSample = getTagValue(page, 338);
   const associated = extraSample === EXTRA_SAMPLES_ASSOCIATED_ALPHA;
@@ -363,14 +381,29 @@ function grayToRGBA8(page: IFD) {
 
   const data = page.data;
   const max = 2 ** bitsPerSample - 1;
-  const shift = bitsPerSample - 8;
+  const samplesPerRow = page.width * samplesPerPixel;
+  const bytesPerRow = Math.ceil((samplesPerRow * bitsPerSample) / 8);
   const area = page.width * page.height;
   const rgba = new Uint8Array(area * 4);
 
-  const sample = (index: number) =>
-    bitsPerSample === 8
-      ? data[index]!
-      : data[index * 2]! | (data[index * 2 + 1]! << 8);
+  const sample = (index: number) => {
+    if (bitsPerSample === 8) {
+      return data[index]!;
+    }
+
+    if (bitsPerSample === 16) {
+      return data[index * 2]! | (data[index * 2 + 1]! << 8);
+    }
+
+    const row = Math.floor(index / samplesPerRow);
+    const bit = (index % samplesPerRow) * bitsPerSample;
+    const byte = data[row * bytesPerRow + (bit >> 3)]!;
+
+    return (byte >> (8 - bitsPerSample - (bit & 7))) & max;
+  };
+
+  const toByte = (value: number) =>
+    bitsPerSample === 16 ? value >> 8 : value * (255 / max);
 
   for (let i = 0; i < area; i++) {
     const offset = i * samplesPerPixel;
@@ -385,8 +418,8 @@ function grayToRGBA8(page: IFD) {
       gray = alpha === 0 ? 0 : Math.min(max, Math.round((gray * max) / alpha));
     }
 
-    rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = gray >> shift;
-    rgba[i * 4 + 3] = alpha >> shift;
+    rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = toByte(gray);
+    rgba[i * 4 + 3] = toByte(alpha);
   }
 
   return rgba;
@@ -489,6 +522,105 @@ function isGrayJpeg(page: IFD) {
   );
 }
 
+interface JpegDecoder {
+  width: number;
+  height: number;
+  parse(data: Uint8Array): void;
+  getData(options: {
+    width: number;
+    height: number;
+    forceRGB: boolean;
+    isSourcePDF: boolean;
+  }): ArrayLike<number>;
+}
+
+/** The JPEG decoder that utif2 uses, which its types leave out */
+const JpegDecoder = (utif as unknown as { JpegDecoder: new () => JpegDecoder })
+  .JpegDecoder;
+
+/**
+ * utif2 decodes JPEG strips and tiles to RGB, even if they have 4 samples per
+ * pixel, but lays them out as if they still had all of them. Decode the strips
+ * or tiles of CMYK and RGBA pages here to keep the samples that they store.
+ */
+function decodeFourSampleJpeg(
+  data: Buffer,
+  page: IFD,
+  width: number,
+  height: number
+) {
+  const samplesPerPixel = 4;
+  const isTiled = page.t322 !== undefined;
+  const chunkWidth = isTiled ? getTagValue(page, 322)! : width;
+  const chunkHeight = isTiled
+    ? getTagValue(page, 323)!
+    : Math.min(getTagValue(page, 278) ?? height, height);
+  const offsets = page[isTiled ? "t324" : "t273"] as number[];
+  const byteCounts = page[isTiled ? "t325" : "t279"] as number[];
+  const columns = Math.ceil(width / chunkWidth);
+  const pixels = new Uint8Array(width * height * samplesPerPixel);
+
+  // The tables that all strips or tiles share, without their end marker
+  const tables =
+    page.t347 && Buffer.from(page.t347 as number[]).subarray(0, -2);
+
+  for (let i = 0; i < offsets.length; i++) {
+    const chunk = data.subarray(offsets[i], offsets[i]! + byteCounts[i]!);
+    const decoder = new JpegDecoder();
+
+    // Both parts begin with a start marker, only the first one is needed
+    decoder.parse(tables ? Buffer.concat([tables, chunk.subarray(2)]) : chunk);
+
+    // utif2 inverts the samples unless isSourcePDF is set
+    const samples = decoder.getData({
+      width: decoder.width,
+      height: decoder.height,
+      forceRGB: false,
+      isSourcePDF: true,
+    });
+
+    if (samples.length !== decoder.width * decoder.height * samplesPerPixel) {
+      throw new Error(
+        `Invalid JPEG compressed TIFF: expected ${samplesPerPixel} samples per pixel`
+      );
+    }
+
+    const left = (i % columns) * chunkWidth;
+    const top = Math.floor(i / columns) * chunkHeight;
+    const right = Math.min(left + Math.min(decoder.width, chunkWidth), width);
+    const bottom = Math.min(
+      top + Math.min(decoder.height, chunkHeight),
+      height
+    );
+
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        const from = ((y - top) * decoder.width + x - left) * samplesPerPixel;
+        const to = (y * width + x) * samplesPerPixel;
+
+        for (let sample = 0; sample < samplesPerPixel; sample++) {
+          pixels[to + sample] = samples[from + sample]!;
+        }
+      }
+    }
+  }
+
+  page.width = width;
+  page.height = height;
+  page.data = pixels;
+}
+
+function isFourSampleJpeg(page: IFD) {
+  const photometric = getTagValue(page, 262);
+
+  return (
+    getTagValue(page, 259) === COMPRESSION_JPEG &&
+    (photometric === PHOTOMETRIC_RGB || photometric === PHOTOMETRIC_CMYK) &&
+    getTagValue(page, 258) === 8 &&
+    getTagValue(page, 277) === 4
+  );
+}
+
 /**
  * PlanarConfiguration 2 stores each sample in its own strips or tiles: all of
  * the red ones, then all of the green ones and so on. utif2 ignores the tag and
@@ -556,6 +688,38 @@ function decodePlanes(data: Buffer, page: IFD, width: number, height: number) {
   page.data = pixels;
 }
 
+/**
+ * utif2 leaves 32 bit samples in the byte order of the file. toRGBA8 then
+ * reads grayscale as little endian, and takes RGB for big endian only if
+ * that gives a negative number, which also swaps the bytes of little endian
+ * images with negative samples. Store float samples as little endian and
+ * clamp them to the 0 to 1 that toRGBA8 converts, so there's nothing left to
+ * guess, and no grayscale sample that wraps around.
+ */
+function normalizeFloatSamples(data: Buffer, page: IFD) {
+  if (
+    getTagValue(page, 258) !== 32 ||
+    getTagValue(page, 339) !== SAMPLE_FORMAT_FLOAT
+  ) {
+    return;
+  }
+
+  const littleEndian = data[0] === 0x49;
+  const samples = page.data;
+  const view = new DataView(
+    samples.buffer,
+    samples.byteOffset,
+    samples.byteLength
+  );
+
+  for (let offset = 0; offset + 4 <= samples.length; offset += 4) {
+    const value = view.getFloat32(offset, littleEndian);
+
+    // NaN isn't greater than 0 either
+    view.setFloat32(offset, value > 0 ? Math.min(value, 1) : 0, true);
+  }
+}
+
 /** The width and height of a page, as decoded by utif2 */
 function getPageSize(page: IFD) {
   if (!page.t256) {
@@ -583,9 +747,13 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
     decodePlanes(data, page, width!, height!);
   } else if (isGrayJpeg(page)) {
     decodeGrayJpeg(data, page);
+  } else if (isFourSampleJpeg(page)) {
+    decodeFourSampleJpeg(data, page, width!, height!);
   } else {
     utif.decodeImage(data, page);
   }
+
+  normalizeFloatSamples(data, page);
 
   const photometric = getTagValue(page, 262);
 
@@ -599,7 +767,7 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
   const rgba =
     photometric === PHOTOMETRIC_CMYK
       ? cmykToRGBA8(page)
-      : isGrayWithExtraSamples(page)
+      : isGrayToConvert(page)
         ? grayToRGBA8(page)
         : utif.toRGBA8(page);
 

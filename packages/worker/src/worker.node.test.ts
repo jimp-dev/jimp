@@ -530,6 +530,35 @@ describe("pool", () => {
     );
   });
 
+  test.each(["abort", "terminate"])(
+    "terminate waits for a worker already stopping after %s",
+    async (action) => {
+      const worker = new Worker(fixture("test.worker.mjs"));
+      const jimp = createJimpWorker(() => worker, { Jimp: TestJimp });
+      const controller = new AbortController();
+      let exited = false;
+
+      worker.once("exit", () => {
+        exited = true;
+      });
+
+      const task = rejection(
+        jimp.run({ input: dicePath }, { signal: controller.signal }),
+      );
+
+      if (action === "abort") {
+        controller.abort();
+      } else {
+        void jimp.terminate();
+      }
+
+      await jimp.terminate();
+
+      expect(exited).toBe(true);
+      await task;
+    },
+  );
+
   test("lets the process exit without terminate", async () => {
     const { stdout } = await promisify(execFile)(
       process.execPath,
@@ -554,6 +583,27 @@ describe("abort", () => {
     await expect(queued).rejects.toThrow("not needed");
     expect(jimp.queued).toBe(0);
     await expect(running).resolves.toBeDefined();
+  });
+
+  test("keeps queued input when a signal also cancels the running task", async () => {
+    const jimp = createPool(1);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const input = new Uint8Array(await readFile(dicePath));
+    const running = jimp.run({ input }, { signal });
+    const queued = jimp.run({ input }, { signal, transfer: true });
+
+    expect(jimp.queued).toBe(1);
+    const following = jimp.run({ input });
+
+    controller.abort(new Error("not needed"));
+
+    await expect(running).rejects.toBe(signal.reason);
+    await expect(queued).rejects.toBe(signal.reason);
+    await expect(following).resolves.toBeDefined();
+    expect(jimp.queued).toBe(0);
+    expect(jimp.running).toBe(0);
+    expect(input.byteLength).toBeGreaterThan(0);
   });
 
   test("stops a running task's worker", async () => {

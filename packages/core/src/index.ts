@@ -21,7 +21,6 @@ import {
 import { hasFileSystem, readFile, writeFile } from "@jimp/file-ops";
 import mime from "mime/lite.js";
 import Mime from "mime/Mime.js";
-import type { ExifData } from "exif-parser";
 
 import { composite, CompositeSource } from "./utils/composite.js";
 import { BlendMode } from "./index.js";
@@ -154,6 +153,7 @@ async function fetchInput(
   }
 
   if (!response.ok) {
+    void cancel(response.body);
     throw new Error(`HTTP Status ${response.status} for url ${url}`);
   }
 
@@ -227,7 +227,7 @@ async function readBody(response: Response, maxBytes: number) {
   return data;
 }
 
-/** Stop a download. Not awaited, so it can't hide or delay the limit's error. */
+/** Stop a download. Not awaited, so it can't hide or delay the original error. */
 async function cancel(stream: { cancel?: () => unknown } | null) {
   try {
     await stream?.cancel?.();
@@ -1143,6 +1143,10 @@ export function createJimp<
                 iccProfile: image.iccProfile,
               });
 
+        if (jimp !== image) {
+          copyExif(image, jimp);
+        }
+
         return jimp.getBuffer(mime, options as any);
       }
 
@@ -1299,7 +1303,12 @@ export function createJimp<
         );
       }
 
-      createColorConverter(from, to)?.(this.bitmap.data);
+      const convert = createColorConverter(from, to);
+      const background = Buffer.alloc(4);
+      background.writeUInt32BE(this.background);
+      convert?.(background);
+      convert?.(this.bitmap.data);
+      this.background = background.readUInt32BE(0);
       this.iccProfile = profile;
 
       return this;
@@ -1470,14 +1479,6 @@ export function createJimp<
         ...this.bitmap,
         data: Buffer.from(this.bitmap.data),
       });
-      const { _exif } = this as unknown as { _exif?: ExifData };
-
-      if (_exif) {
-        (clone as unknown as { _exif: ExifData })._exif = {
-          ..._exif,
-          tags: { ..._exif.tags },
-        };
-      }
 
       copyExif(this, clone);
       clone.iccProfile = this.iccProfile;

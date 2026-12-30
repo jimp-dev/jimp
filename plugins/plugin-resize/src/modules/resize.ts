@@ -13,6 +13,7 @@ function Resize(
   targetHeight,
   blendAlpha,
   interpolationPass,
+  writeRow,
   resizeCallback
 ) {
   this.widthOriginal = Math.abs(Math.floor(widthOriginal) || 0);
@@ -21,6 +22,7 @@ function Resize(
   this.targetHeight = Math.abs(Math.floor(targetHeight) || 0);
   this.colorChannels = blendAlpha ? 4 : 3;
   this.interpolationPass = Boolean(interpolationPass);
+  this.writeRow = writeRow;
   this.resizeCallback =
     typeof resizeCallback === "function" ? resizeCallback : function () {};
 
@@ -249,6 +251,7 @@ Resize.prototype._resizeHeightRGBChannels = function (buffer, fourthChannel) {
   const ratioWeightDivisor = 1 / ratioWeight;
   const output = this.outputHeightWorkBench;
   const outputBuffer = this.heightBuffer;
+  const row = this.outputRow;
 
   let weight = 0;
   let amountToNext = 0;
@@ -317,24 +320,13 @@ Resize.prototype._resizeHeightRGBChannels = function (buffer, fourthChannel) {
     for (
       pixelOffset = 0;
       pixelOffset < this.targetWidthMultipliedByChannels;
-
+      ++pixelOffset
     ) {
-      outputBuffer[outputOffset++] = Math.round(
-        output[pixelOffset++] * ratioWeightDivisor
-      );
-      outputBuffer[outputOffset++] = Math.round(
-        output[pixelOffset++] * ratioWeightDivisor
-      );
-      outputBuffer[outputOffset++] = Math.round(
-        output[pixelOffset++] * ratioWeightDivisor
-      );
-
-      if (fourthChannel) {
-        outputBuffer[outputOffset++] = Math.round(
-          output[pixelOffset++] * ratioWeightDivisor
-        );
-      }
+      row[pixelOffset] = output[pixelOffset] * ratioWeightDivisor;
     }
+
+    this.writeRow(row, outputBuffer, outputOffset);
+    outputOffset += this.targetWidthMultipliedByChannels;
   } while (outputOffset < this.finalResultSize);
 
   return outputBuffer;
@@ -359,6 +351,7 @@ Resize.prototype.resizeWidthRGBA = function (buffer) {
 Resize.prototype.resizeHeightInterpolated = function (buffer) {
   const ratioWeight = this.ratioWeightHeightPass;
   const outputBuffer = this.heightBuffer;
+  const row = this.outputRow;
 
   let weight = 0;
   let finalOffset = 0;
@@ -374,10 +367,13 @@ Resize.prototype.resizeHeightInterpolated = function (buffer) {
     for (
       pixelOffset = 0;
       pixelOffset < this.targetWidthMultipliedByChannels;
-
+      ++pixelOffset
     ) {
-      outputBuffer[finalOffset++] = Math.round(buffer[pixelOffset++]);
+      row[pixelOffset] = buffer[pixelOffset];
     }
+
+    this.writeRow(row, outputBuffer, finalOffset);
+    finalOffset += this.targetWidthMultipliedByChannels;
   }
 
   // Adjust for overshoot of the last pass's counter:
@@ -401,11 +397,13 @@ Resize.prototype.resizeHeightInterpolated = function (buffer) {
       pixelOffset < this.targetWidthMultipliedByChannels;
       ++pixelOffset
     ) {
-      outputBuffer[finalOffset++] = Math.round(
+      row[pixelOffset] =
         buffer[pixelOffsetAccumulated++] * firstWeight +
-          buffer[pixelOffsetAccumulated2++] * secondWeight
-      );
+        buffer[pixelOffsetAccumulated2++] * secondWeight;
     }
+
+    this.writeRow(row, outputBuffer, finalOffset);
+    finalOffset += this.targetWidthMultipliedByChannels;
   }
 
   // Handle for only one interpolation input being valid for end calculation:
@@ -418,10 +416,11 @@ Resize.prototype.resizeHeightInterpolated = function (buffer) {
       pixelOffset < this.targetWidthMultipliedByChannels;
       ++pixelOffset
     ) {
-      outputBuffer[finalOffset++] = Math.round(
-        buffer[pixelOffsetAccumulated++]
-      );
+      row[pixelOffset] = buffer[pixelOffsetAccumulated++];
     }
+
+    this.writeRow(row, outputBuffer, finalOffset);
+    finalOffset += this.targetWidthMultipliedByChannels;
   }
 
   return outputBuffer;
@@ -452,6 +451,10 @@ Resize.prototype.initializeFirstPassBuffers = function () {
 Resize.prototype.initializeSecondPassBuffers = function (BILINEARAlgo) {
   // Initialize the internal height pass buffers:
   this.heightBuffer = this.generateUint8Buffer(this.finalResultSize);
+  // Each row is kept as floats until `writeRow` rounds it into the height buffer
+  this.outputRow = this.generateFloat64Buffer(
+    this.targetWidthMultipliedByChannels
+  );
 
   if (!BILINEARAlgo) {
     this.outputHeightWorkBench = this.generateFloatBuffer(
@@ -465,6 +468,16 @@ Resize.prototype.generateFloatBuffer = function (bufferLength) {
   // Generate a float32 typed array buffer:
   try {
     return new Float32Array(bufferLength);
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
+};
+
+Resize.prototype.generateFloat64Buffer = function (bufferLength) {
+  // Generate a float64 typed array buffer:
+  try {
+    return new Float64Array(bufferLength);
   } catch (error) {
     console.error(error);
     return [];

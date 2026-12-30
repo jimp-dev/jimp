@@ -207,6 +207,16 @@ describe("flattenPath", () => {
     );
   });
 
+  test("leaves out moves with nothing after them, but not lines with no length", () => {
+    expect(flattenPath("M 1 1 M 2 2 L 3 3 M 4 4")).toStrictEqual([
+      { points: [2, 2, 3, 3], closed: false },
+    ]);
+    expect(flattenPath("M 1 1 h 0 M 2 2 Z")).toStrictEqual([
+      { points: [1, 1], closed: false },
+      { points: [2, 2], closed: true },
+    ]);
+  });
+
   test("applies a transform", () => {
     expect(
       flattenPath("M 1 1 L 2 1", { transform: [2, 0, 0, -1, 10, 20] }),

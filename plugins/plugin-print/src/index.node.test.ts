@@ -25,6 +25,40 @@ function createFontFile(page: string) {
   ].join("\n");
 }
 
+/**
+ * A font in BMFont's binary format with a 4x4 glyph for é that sits 1 pixel
+ * above the line, so some of its bytes aren't valid UTF-8.
+ */
+function createBinaryFont(page: string) {
+  const block = (id: number, data: Buffer) => {
+    const header = Buffer.alloc(5);
+    header.writeUInt8(id, 0);
+    header.writeInt32LE(data.length, 1);
+    return Buffer.concat([header, data]);
+  };
+  const info = Buffer.alloc(15); // all zeros, with an empty face name
+  const common = Buffer.alloc(15);
+  common.writeUInt16LE(4, 0); // lineHeight
+  common.writeUInt16LE(4, 2); // base
+  common.writeUInt16LE(4, 4); // scaleW
+  common.writeUInt16LE(4, 6); // scaleH
+  common.writeUInt16LE(1, 8); // pages
+  const char = Buffer.alloc(20);
+  char.writeUInt32LE(0xe9, 0); // id
+  char.writeUInt16LE(4, 8); // width
+  char.writeUInt16LE(4, 10); // height
+  char.writeInt16LE(-1, 14); // yoffset
+  char.writeInt16LE(4, 16); // xadvance
+
+  return Buffer.concat([
+    Buffer.from([66, 77, 70, 3]),
+    block(1, info),
+    block(2, common),
+    block(3, Buffer.from(`${page}\0`)),
+    block(4, char),
+  ]);
+}
+
 const EMOJI = "😀"; // U+1F600, outside the BMP
 const KANJI = "日"; // U+65E5
 
@@ -353,6 +387,30 @@ describe("Write text over image", function () {
     }
   });
 
+  test("loadFont reads a binary font from a URL", async () => {
+    const page = await new Jimp({
+      width: 4,
+      height: 4,
+      color: 0xff0000ff,
+    }).getBuffer("image/png");
+    const data = createBinaryFont("page.png");
+    const server = http.createServer((req, res) => {
+      res.end(req.url === "/page.png" ? page : data);
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+
+    try {
+      const { port } = server.address() as AddressInfo;
+      const font = await loadFont(`http://localhost:${port}/font.fnt`);
+
+      expect(Object.keys(font.chars)).toEqual(["é"]);
+      expect(font.chars["é"]!.yoffset).toBe(-1);
+    } finally {
+      server.close();
+    }
+  });
+
   test("loadFont throws a clear error when not given a path", async () => {
     // e.g. v0's Jimp.FONT_SANS_32_BLACK, which is undefined in v1
     await expect(loadFont(undefined as unknown as string)).rejects.toThrow(
@@ -610,6 +668,42 @@ describe("Write text over image", function () {
     expect(output).toMatchImageSnapshot();
   });
 
+  test("aligns whitespace the font has no glyph for inside maxWidth", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const image = new Jimp({ width: 180, height: 60, color: 0xffffffff });
+    const box = { x: 10, y: 4, width: 120, height: 52 };
+
+    // Draw the edges of the box the text is aligned in
+    for (let y = 0; y < image.bitmap.height; y++) {
+      image.setPixelColor(0xff0000ff, box.x - 1, y);
+      image.setPixelColor(0xff0000ff, box.x + box.width, y);
+    }
+
+    image.print({
+      font,
+      x: box.x,
+      y: box.y,
+      // Non-breaking spaces and a tab, which the font has no glyph for
+      text: {
+        text: "1 2 3 4 5\n\ttab",
+        alignmentX: HorizontalAlign.RIGHT,
+      },
+      maxWidth: box.width,
+    });
+    image.print({
+      font,
+      x: box.x,
+      y: box.y + 36,
+      text: {
+        text: "A B C",
+        alignmentX: HorizontalAlign.CENTER,
+      },
+      maxWidth: box.width,
+    });
+
+    expect(await image.getBuffer("image/png")).toMatchImageSnapshot();
+  });
+
   describe("characters the font has no glyph for", () => {
     let dir: string;
     let font: Awaited<ReturnType<typeof loadFont>>;
@@ -641,6 +735,42 @@ describe("Write text over image", function () {
 
     test("they are skipped if the font has no ? either", () => {
       expect(measureText(fontWithoutQuestionMark, "AxA")).toBe(8);
+
+      const image = new Jimp({ width: 20, height: 4, color: 0xffffffff });
+      image.print({ font: fontWithoutQuestionMark, x: 0, y: 0, text: "AxA" });
+      expect(inkedColumns(image)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+
+      const aligned = new Jimp({ width: 12, height: 4, color: 0xffffffff });
+      aligned.print({
+        font: fontWithoutQuestionMark,
+        x: 0,
+        y: 0,
+        text: { text: "AxA", alignmentX: HorizontalAlign.RIGHT },
+        maxWidth: 12,
+      });
+      expect(inkedColumns(aligned)).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
+    });
+
+    test("a space glyph with zero advance leaves no gap", () => {
+      const zeroAdvanceFont = {
+        ...font,
+        chars: { ...font.chars, " ": { ...font.chars[" "]!, xadvance: 0 } },
+      };
+      expect(measureText(zeroAdvanceFont, "A A")).toBe(8);
+
+      const image = new Jimp({ width: 20, height: 4, color: 0xffffffff });
+      image.print({ font: zeroAdvanceFont, x: 0, y: 0, text: "A A" });
+      expect(inkedColumns(image)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    });
+
+    test("other whitespace is printed and measured as a space", () => {
+      const print = (text: string) => {
+        const image = new Jimp({ width: 20, height: 4, color: 0xffffffff });
+        return inkedColumns(image.print({ font, x: 0, y: 0, text }));
+      };
+
+      expect(measureText(font, "A\u00a0A")).toBe(measureText(font, "A A"));
+      expect(print("A\u00a0A")).toEqual(print("A A"));
     });
 
     test("lines with them wrap at maxWidth", () => {

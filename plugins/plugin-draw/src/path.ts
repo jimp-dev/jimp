@@ -59,6 +59,8 @@ const MAX_SEGMENTS = 10000;
 export class PolylineBuilder {
   polylines: Polyline[] = [];
   private points: number[] = [];
+  /** Whether there's a line in the current polyline, even one with no length */
+  private hasLine = false;
 
   moveTo(x: number, y: number) {
     this.end(false);
@@ -69,12 +71,17 @@ export class PolylineBuilder {
     const { points } = this;
     const n = points.length;
 
+    this.hasLine = true;
+
     if (n === 0 || points[n - 2] !== x || points[n - 1] !== y) {
       points.push(x, y);
     }
   }
 
-  /** End the current polyline, if it has any points */
+  /**
+   * End the current polyline. Like in SVG, a move with nothing after it isn't
+   * one: a line with no length can be a dot, but a move draws nothing.
+   */
   end(closed: boolean) {
     const { points } = this;
 
@@ -88,11 +95,12 @@ export class PolylineBuilder {
       points.length -= 2;
     }
 
-    if (points.length > 0) {
+    if (points.length > 0 && (this.hasLine || closed)) {
       this.polylines.push({ points, closed });
     }
 
     this.points = [];
+    this.hasLine = false;
   }
 
   finish() {

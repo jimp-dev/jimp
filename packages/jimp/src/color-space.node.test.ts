@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { DISPLAY_P3_PROFILE, intToRGBA } from "@jimp/utils";
+import "@jimp/test-utils/image-snapshot";
+import { getTestImagePath } from "@jimp/test-utils";
 
 import { Jimp } from "./index.js";
 
@@ -100,6 +102,57 @@ describe("colour spaces", () => {
 
     red.toColorSpace("display-p3");
     expect(red.getPixelColor(0, 0)).toBe(SRGB_RED_IN_P3);
+  });
+
+  test.each([0, 128, 255])(
+    "converts the background with the pixels, preserving alpha %i",
+    (alpha) => {
+      const image = new Jimp({
+        width: 1,
+        height: 1,
+        color: 0xff000000 + alpha,
+      });
+
+      expect(image.toColorSpace("display-p3")).toBe(image);
+      expect(image.background).toBe(0xea332300 + alpha);
+      expect(image.background).toBe(image.getPixelColor(0, 0));
+
+      const background = image.background;
+      image.toColorSpace("display-p3");
+      expect(image.background).toBe(background);
+
+      image.toColorSpace("srgb");
+      expect(image.background).toBe(image.getPixelColor(0, 0));
+      expect(image.background & 0xff).toBe(alpha);
+    },
+  );
+
+  test("uses the converted background when adding padding", () => {
+    const image = new Jimp({ width: 1, height: 1, color: "#ff0000" });
+
+    image.toColorSpace("display-p3").contain({ w: 3, h: 1 });
+
+    expect(image.getPixelColor(1, 0)).toBe(SRGB_RED_IN_P3);
+    expect(image.getPixelColor(0, 0)).toBe(SRGB_RED_IN_P3);
+    expect(image.getPixelColor(2, 0)).toBe(SRGB_RED_IN_P3);
+  });
+
+  test("pads a Display P3 image with the same colour as its background", async () => {
+    // A photo on a pink card. The bars `contain` adds on either side should
+    // be the same pink as the card around the photo.
+    const card = new Jimp({ width: 200, height: 160, color: "#e03080" });
+    const photo = await Jimp.read(getTestImagePath("cops.jpg"));
+
+    photo.resize({ w: 140 });
+    card.composite(
+      photo,
+      (card.bitmap.width - photo.bitmap.width) / 2,
+      (card.bitmap.height - photo.bitmap.height) / 2,
+    );
+    card.toColorSpace("display-p3").contain({ w: 400, h: 160 });
+
+    const output = await card.getBuffer("image/png", { icc: false });
+    expect(output).toMatchImageSnapshot();
   });
 
   test("won't convert from a profile it can't read", () => {

@@ -83,6 +83,7 @@ const TaskSchema = z.object({
 });
 
 interface Task {
+  signal?: AbortSignal;
   message: ToWorkerMessage;
   transfer: Transferable[];
   resolve: (value: never) => void;
@@ -107,8 +108,8 @@ function toWireInput(
   transfer: boolean,
 ): WireInput {
   if (typeof input === "string" || input instanceof URL) {
-    // A worker would resolve relative URLs against its own script
-    const base = (globalThis as { location?: { href: string } }).location?.href;
+    // Resolve here so the page's <base> applies instead of the worker's URL.
+    const base = globalThis.document?.baseURI ?? globalThis.location?.href;
 
     return {
       type: "url",
@@ -192,6 +193,7 @@ export function createJimpWorker(
     CreateJimpWorkerOptionsSchema.parse(options);
   const queue: Task[] = [];
   const slots = new Set<Slot>();
+  const stopping = new Set<Promise<unknown>>();
   let nextId = 0;
   let terminated = false;
 
@@ -199,8 +201,15 @@ export function createJimpWorker(
     slots.delete(slot);
     slot.stopListening();
 
-    // Node's terminate returns a promise
-    return Promise.resolve(slot.worker.terminate()).catch(() => {});
+    // Free the slot immediately, but let terminate() wait for the Node
+    // worker to exit even if an abort or crash started the shutdown.
+    const stopped = Promise.resolve(slot.worker.terminate())
+      .catch(() => {})
+      .finally(() => {
+        stopping.delete(stopped);
+      });
+
+    stopping.add(stopped);
   }
 
   function settle(task: Task, data: FromWorkerMessage) {
@@ -248,7 +257,7 @@ export function createJimpWorker(
       crash: (error) => {
         const { task } = slot;
 
-        void stopWorker(slot);
+        stopWorker(slot);
 
         if (task) {
           task.done();
@@ -271,6 +280,17 @@ export function createJimpWorker(
   /** Start the tasks that have a free worker, or room for a new one */
   function pump() {
     while (queue.length > 0) {
+      // A running task's abort listener can call pump before the queued
+      // tasks sharing its signal have received their abort events.
+      const next = queue[0]!;
+
+      if (next.signal?.aborted) {
+        queue.shift();
+        next.done();
+        next.reject(next.signal.reason);
+        continue;
+      }
+
       let slot = [...slots].find((slot) => !slot.task);
 
       if (!slot) {
@@ -346,7 +366,7 @@ export function createJimpWorker(
           const slot = [...slots].find((slot) => slot.task === queued);
 
           if (slot) {
-            void stopWorker(slot);
+            stopWorker(slot);
             pump();
           }
         }
@@ -355,6 +375,7 @@ export function createJimpWorker(
       };
 
       const queued: Task = {
+        signal,
         message,
         transfer: transferList,
         resolve,
@@ -390,7 +411,11 @@ export function createJimpWorker(
         task.reject(error);
       }
 
-      await Promise.all([...slots].map(stopWorker));
+      for (const slot of slots) {
+        stopWorker(slot);
+      }
+
+      await Promise.all(stopping);
     },
   } as JimpWorker<JimpClassLike>;
 }

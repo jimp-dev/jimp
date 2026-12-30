@@ -245,6 +245,23 @@ describe("strokePolylines", () => {
     expect(area).toBeCloseTo(Math.PI, 1);
   });
 
+  test("dots don't leave holes in the lines they're on", () => {
+    const line = { points: [2, 4, 14, 4], closed: false };
+    const dot = { points: [8, 4], closed: false };
+
+    for (const cap of ["round", "square"] as const) {
+      const rows = coverage(
+        strokePolylines([line, dot], { width: 4, cap }),
+        16,
+        8,
+      );
+
+      for (const row of rows.slice(2, 6)) {
+        expect(row.slice(2, 14)).toStrictEqual(new Array(12).fill(1));
+      }
+    }
+  });
+
   // An L: down the left and along the top, 2 wide, with its corner at (3, 3)
   const corner = [{ points: [3, 9, 3, 3, 9, 3], closed: false }];
 

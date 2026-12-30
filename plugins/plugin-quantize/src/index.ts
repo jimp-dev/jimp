@@ -115,13 +115,26 @@ const DOMINANT_COLOR_CLUSTERS = 5;
 function samplePixels(image: JimpClass, sampleSize: number) {
   const { width, height, data } = image.bitmap;
   const step = Math.max(1, Math.sqrt((width * height) / sampleSize));
+  let stepX = step;
+  let stepY = step;
+
+  // If a square cell won't fit, center one row or column on the short
+  // axis and spread the samples evenly along the long axis.
+  if (step > height) {
+    stepY = height;
+    stepX = width / Math.floor(sampleSize);
+  } else if (step > width) {
+    stepX = width;
+    stepY = height / Math.floor(sampleSize);
+  }
+
   const samples = new Uint8Array(
-    Math.ceil(width / step) * Math.ceil(height / step) * 4,
+    Math.ceil(width / stepX) * Math.ceil(height / stepY) * 4,
   );
   let length = 0;
 
-  for (let y = step / 2; y < height; y += step) {
-    for (let x = step / 2; x < width; x += step) {
+  for (let y = stepY / 2; y < height; y += stepY) {
+    for (let x = stepX / 2; x < width; x += stepX) {
       const idx = (width * Math.floor(y) + Math.floor(x)) << 2;
 
       if (data[idx + 3]! > 0) {
@@ -267,10 +280,8 @@ export const methods = {
       imageQuantization,
     } = QuantizeOptionsSchema.parse(options);
 
-    // image-q reads the whole backing ArrayBuffer, so pass a copy that
-    // starts at offset 0 instead of a view into a possibly pooled Buffer
     const inPointContainer = utils.PointContainer.fromUint8Array(
-      new Uint8Array(image.bitmap.data),
+      image.bitmap.data,
       image.bitmap.width,
       image.bitmap.height,
     );

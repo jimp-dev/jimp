@@ -120,7 +120,6 @@ function printText<I extends JimpClass>(
   x: number,
   y: number,
   text: string,
-  defaultCharWidth: number,
 ) {
   // Split by code point so characters outside the BMP (emoji, rare CJK)
   // aren't broken into their surrogate halves
@@ -132,11 +131,8 @@ function printText<I extends JimpClass>(
 
     if (fontChar) {
       drawCharacter(image, font, x, y, fontChar);
+      x += (fontChar.xadvance || 0) + kerning(font, char, characters[i + 1]);
     }
-
-    x +=
-      kerning(font, char, characters[i + 1]) +
-      (fontChar?.xadvance || defaultCharWidth);
   }
 }
 
@@ -310,14 +306,6 @@ export const methods = {
       y += boxHeight / 2 - measureTextHeight(font, text, maxWidth) / 2;
     }
 
-    const defaultCharWidth = Object.entries(font.chars).find(
-      (c) => c[1].xadvance,
-    )?.[1].xadvance;
-
-    if (typeof defaultCharWidth !== "number") {
-      throw new Error("Could not find default character width");
-    }
-
     const { lines, longestLine } = splitLines(font, text, maxWidth);
 
     lines.forEach((line) => {
@@ -329,14 +317,7 @@ export const methods = {
         alignmentX,
       );
 
-      printText(
-        image,
-        font,
-        x + alignmentWidth,
-        y,
-        lineString,
-        defaultCharWidth,
-      );
+      printText(image, font, x + alignmentWidth, y, lineString);
       y += font.common.lineHeight;
     });
 

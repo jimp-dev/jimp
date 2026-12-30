@@ -252,10 +252,20 @@ export const methods = {
     const hm = height - 1;
     const rad1 = r + 1;
 
-    const mulSum = mulTable[r]!;
+    let mulSum = mulTable[r]!;
     // Divide instead of shifting by shgTable[r], which only works on 32 bit
     // numbers, and large radii can overflow them
-    const divSum = 2 ** shgTable[r]!;
+    let divSum = 2 ** shgTable[r]!;
+
+    // The tables approximate division by the box area. If they round a
+    // constant 254 up to 255, even a uniform image can become opaque.
+    // 254 is the largest channel value that can increase after clamping.
+    const area = (2 * r + 1) ** 2;
+
+    if (254 * area * mulSum >= 255 * divSum) {
+      mulSum = 1;
+      divSum = area;
+    }
 
     // Allocate the sums once as typed arrays instead of growing plain arrays
     // one pixel at a time. Each sum is a whole number of at most

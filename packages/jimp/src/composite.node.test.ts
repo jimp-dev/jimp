@@ -34,6 +34,26 @@ describe("composite", () => {
     expect(output).toMatchImageSnapshot();
   });
 
+  test("keeps the hidden colors under transparent source pixels", async () => {
+    // A photo whose alpha has been cleared still holds its colors
+    const photo = await Jimp.read(getTestImagePath("cops.jpg"));
+    photo.resize({ w: 400 });
+    photo.scan((_, __, idx) => {
+      photo.bitmap.data[idx + 3] = 0;
+    });
+
+    // The dice have a transparent background, which shouldn't erase the
+    // photo's colors where it lands
+    const dice = await Jimp.read(getTestImagePath("dice.png"));
+    dice.resize({ w: 300 });
+
+    photo.composite(dice, 50, 20);
+    photo.opaque();
+
+    const output = await photo.getBuffer("image/png");
+    expect(output).toMatchImageSnapshot();
+  });
+
   describe("blends a photo with a color chart", () => {
     // Hue changes across, and it goes from white at the top to black at
     // the bottom, through fully saturated colors in the middle

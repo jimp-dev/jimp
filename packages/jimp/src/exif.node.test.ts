@@ -1,8 +1,8 @@
 import { expect, test, describe } from "vitest";
 import "@jimp/test-utils/image-snapshot";
 
-import { getExifOrientation } from "@jimp/core";
-import { Jimp, diff, distance } from "./index.js";
+import { createJimp, getExifOrientation } from "@jimp/core";
+import { Jimp, defaultFormats, diff, distance } from "./index.js";
 
 function imageWithOrientation(orientation: number) {
   const imageName = `Landscape_${orientation}.jpg`;
@@ -222,6 +222,28 @@ describe("EXIF preservation", () => {
     expect(output.includes("Canon")).toBe(false);
     expect(exifOf(await Jimp.read(output))?.tags).toEqual({});
   });
+
+  test.each([false, true])(
+    "keeps EXIF when encoding a frame from another Jimp class (exifRotate: %s)",
+    async (exifRotate) => {
+      const Reader = createJimp({ formats: defaultFormats });
+      const image = await Reader.read(cameraPhoto, { exifRotate });
+      const output = await Jimp.encodeFrames("image/jpeg", [image], {
+        exif: true,
+      });
+      const written = await Jimp.read(output, { exifRotate: false });
+
+      expect(exifOf(written)?.tags).toMatchObject({
+        Make: "Canon",
+        Orientation: exifRotate ? 1 : 6,
+        ExifImageWidth: image.width,
+        ExifImageHeight: image.height,
+      });
+
+      const displayed = await Jimp.read(output);
+      expect([displayed.width, displayed.height]).toEqual([200, 150]);
+    },
+  );
 
   test("keeps the EXIF data on clones", async () => {
     const image = await Jimp.read(cameraPhoto);
