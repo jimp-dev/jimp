@@ -302,6 +302,33 @@ function float32(samples: number[], bigEndian: boolean) {
   return [...bytes];
 }
 
+/** Write 32 bit integers as bytes */
+function uint32(values: number[], bigEndian: boolean) {
+  const bytes = Buffer.alloc(values.length * 4);
+
+  values.forEach((value, i) =>
+    bigEndian
+      ? bytes.writeUInt32BE(value, i * 4)
+      : bytes.writeUInt32LE(value, i * 4)
+  );
+
+  return [...bytes];
+}
+
+/**
+ * Apply the floating point predictor to a row with one sample per pixel: the
+ * highest byte of every sample, then the next byte of every sample and so on,
+ * each stored as the difference to the byte before it.
+ */
+function floatingPointPredictor(row: number[]) {
+  const samples = float32(row, true);
+  const bytes = [0, 1, 2, 3].flatMap((byte) =>
+    row.map((_, i) => samples[i * 4 + byte]!)
+  );
+
+  return bytes.map((byte, i) => (byte - (bytes[i - 1] ?? 0)) & 0xff);
+}
+
 /** Split 16 bit samples into little endian bytes */
 function toUint16LE(samples: number[]) {
   return samples.flatMap((sample) => [sample & 0xff, sample >> 8]);
@@ -924,6 +951,115 @@ describe("TIFF", () => {
       expect(gray.getPixelColor(0, 0)).toBe(0x000000ff);
       expect(gray.getPixelColor(1, 0)).toBe(0xffffffff);
       expect(rgb.getPixelColor(0, 0)).toBe(0x00bcffff);
+    });
+  });
+
+  describe.each([
+    ["little", false],
+    ["big", true],
+  ])("%s endian 32 bit float samples with a predictor", (_, bigEndian) => {
+    test("undoes the horizontal predictor", async () => {
+      const image = await jimp.read(
+        createRgbTiff({
+          width: 2,
+          height: 1,
+          bitsPerSample: 32,
+          compression: 5,
+          extra: [[317, SHORT, 1, 2], FLOAT_SAMPLES],
+          bigEndian,
+          // 1, 0.5, 0 and then the differences to 0.5, 1, 1
+          pixels: lzwCompress(
+            uint32(
+              [0x3f800000, 0x3f000000, 0, 0xff800000, 0x00800000, 0x3f800000],
+              bigEndian
+            )
+          ),
+        })
+      );
+
+      expect(image.getPixelColor(0, 0)).toBe(0xffbc00ff);
+      expect(image.getPixelColor(1, 0)).toBe(0xbcffffff);
+    });
+
+    test("undoes the floating point predictor", async () => {
+      const image = await jimp.read(
+        createRgbTiff({
+          width: 2,
+          height: 1,
+          bitsPerSample: 32,
+          compression: 5,
+          extra: [[317, SHORT, 1, 3], FLOAT_SAMPLES],
+          bigEndian,
+          // The bytes are the same in both byte orders
+          pixels: lzwCompress([
+            0x3f, 0, 0, 0xc1, 0x3f, 0x3f, 0x80, 0xc1, 0xc1, 0x80, 0, 0x80, 0, 0,
+            0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          ]),
+        })
+      );
+
+      expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+      expect(image.getPixelColor(1, 0)).toBe(0x00bcffff);
+    });
+
+    test("undoes the predictor of planar tiles that are wider than the image", async () => {
+      // The second column of these tiles is outside of the image
+      const padded = (top: number, bottom: number) => [
+        [top, 0.25],
+        [bottom, 0.75],
+      ];
+      const image = await jimp.read(
+        createPlanarTiff({
+          width: 3,
+          height: 2,
+          samplesPerPixel: 3,
+          bitsPerSample: 32,
+          compression: 5,
+          extra: [[317, SHORT, 1, 3], FLOAT_SAMPLES],
+          tileSize: 2,
+          bigEndian,
+          chunks: [
+            [
+              [1, 0],
+              [0, 0.5],
+            ],
+            padded(0, 1),
+            [
+              [0, 0.5],
+              [0, 1],
+            ],
+            padded(0.5, 0),
+            [
+              [0, 1],
+              [1, 0],
+            ],
+            padded(1, 0.5),
+          ].map((rows) => lzwCompress(rows.flatMap(floatingPointPredictor))),
+        })
+      );
+
+      expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+      expect(image.getPixelColor(1, 0)).toBe(0x00bcffff);
+      expect(image.getPixelColor(2, 0)).toBe(0x00bcffff);
+      expect(image.getPixelColor(0, 1)).toBe(0x0000ffff);
+      expect(image.getPixelColor(1, 1)).toBe(0xbcff00ff);
+      expect(image.getPixelColor(2, 1)).toBe(0xff00bcff);
+    });
+
+    test("ignores the predictor of an uncompressed TIFF, like libtiff", async () => {
+      const image = await jimp.read(
+        createRgbTiff({
+          width: 2,
+          height: 1,
+          bitsPerSample: 32,
+          extra: [[317, SHORT, 1, 3], FLOAT_SAMPLES],
+          bigEndian,
+          pixels: float32([1, 0, 0, 0, 0.5, 1], bigEndian),
+        })
+      );
+
+      expect(image.getPixelColor(0, 0)).toBe(0xff0000ff);
+      expect(image.getPixelColor(1, 0)).toBe(0x00bcffff);
     });
   });
 
