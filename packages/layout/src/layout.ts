@@ -61,6 +61,8 @@ export interface ResolvedNode {
   cache: Map<string, Frame>;
   /** See {@link minContentWidth} */
   minContentWidth?: number;
+  /** See {@link hasWidthDependency} */
+  hasWidthDependency?: boolean;
 }
 
 /** A child placed in its parent, relative to the parent's top left corner */
@@ -627,10 +629,41 @@ const EPSILON = 1e-6;
 const isPercent = (length: Length) =>
   typeof length === "string" && length !== "auto";
 
-/** Whether a child in the row or column has a width that depends on its parent's */
+/** Whether a child in the row has a percentage width */
 const hasPercentWidth = ({ node }: ResolvedNode) =>
   node.position !== "absolute" &&
   [node.width, node.minWidth, node.maxWidth].some(isPercent);
+
+/**
+ * Whether an in-flow node or any of its in-flow children depends on the width
+ * of the box around it: a percentage width or min/max width, an aspect ratio
+ * that turns width into height, an image's natural ratio, text that wraps, or
+ * a wrapping row. Absolute children are laid out separately and don't affect
+ * the size of the box.
+ */
+export const hasWidthDependency = (r: ResolvedNode): boolean => {
+  if (r.node.position === "absolute") {
+    return false;
+  }
+
+  if (r.hasWidthDependency !== undefined) {
+    return r.hasWidthDependency;
+  }
+
+  const { node } = r;
+  const autoWidth = node.width === undefined || node.width === "auto";
+
+  return (r.hasWidthDependency =
+    node.aspectRatio !== undefined ||
+    [node.width, node.minWidth, node.maxWidth].some(isPercent) ||
+    (autoWidth &&
+      (node.type === "image" ||
+        node.type === "text" ||
+        (node.type === "box" &&
+          node.direction === "row" &&
+          node.wrap === true))) ||
+    r.children.some(hasWidthDependency));
+};
 
 /**
  * Lay out a box's children in a row or column, like a CSS flex container.
@@ -642,8 +675,16 @@ const hasPercentWidth = ({ node }: ResolvedNode) =>
 function layOutBox(r: ResolvedNode, node: BoxNode, sizing: BoxSizing): Frame {
   const frame = layOutChildren(r, node, sizing);
 
-  return sizing.width === undefined &&
-    (node.direction !== "row" || r.children.some(hasPercentWidth))
+  if (sizing.width !== undefined) {
+    return frame;
+  }
+
+  const needsSecondPass =
+    node.direction === "row"
+      ? r.children.some(hasPercentWidth)
+      : r.children.some(hasWidthDependency);
+
+  return needsSecondPass
     ? layOutChildren(r, node, { ...sizing, width: frame.width })
     : frame;
 }
