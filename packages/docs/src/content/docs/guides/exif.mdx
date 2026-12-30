@@ -86,6 +86,7 @@ tags.Orientation; // 1, as the pixels were rotated (the stored value with exifRo
 ```
 
 `_exif` is only set for JPEG images that have EXIF. [`clone`](/jimp/methods/clone/) copies it.
+If exif-parser can't read the EXIF because one of its tags is broken, `tags` only has the `Orientation`, if there is one.
 Changing `_exif` doesn't change what Jimp writes: Jimp keeps the original EXIF bytes separately and writes those.
 
 ## Writing EXIF data

@@ -1,7 +1,7 @@
 import { Buffer } from "buffer";
 import EXIFParser, { ExifData } from "exif-parser";
 import { JimpClass } from "@jimp/types";
-import { storeJpegExif } from "./exif.js";
+import { readJpegOrientation, storeJpegExif } from "./exif.js";
 
 /**
  * Obtains image orientation from EXIF metadata.
@@ -141,6 +141,32 @@ function exifRotate<I extends JimpClass>(img: I) {
 }
 
 /**
+ * The EXIF data of a JPEG as exif-parser reads it. exif-parser fails on all of
+ * it if any tag is broken, wherever it is, so the orientation is read
+ * separately when exif-parser doesn't find it.
+ */
+function parseExif(buffer: Buffer) {
+  let exif: ExifData | undefined;
+
+  try {
+    exif = EXIFParser.create(buffer).parse();
+  } catch {
+    // The orientation can still be fine
+  }
+
+  if (exif?.tags?.Orientation === undefined) {
+    const Orientation = readJpegOrientation(buffer);
+
+    if (Orientation !== undefined) {
+      exif ??= {};
+      exif.tags = { ...exif.tags, Orientation };
+    }
+  }
+
+  return exif;
+}
+
+/**
  * Reads the EXIF data of a JPEG and, with `rotate`, rotates the pixels to
  * match its orientation.
  * @param image a Jimp image object
@@ -151,16 +177,15 @@ export function readExif<I extends JimpClass>(
   buffer: Buffer,
   { rotate }: { rotate: boolean }
 ) {
-  try {
-    (image as unknown as { _exif: ExifData })._exif =
-      EXIFParser.create(buffer).parse();
+  const exif = parseExif(buffer);
 
-    storeJpegExif(image, buffer);
+  if (exif) {
+    (image as unknown as { _exif: ExifData })._exif = exif;
+  }
 
-    if (rotate) {
-      exifRotate(image);
-    }
-  } catch {
-    // do nothing
+  storeJpegExif(image, buffer);
+
+  if (rotate) {
+    exifRotate(image);
   }
 }
