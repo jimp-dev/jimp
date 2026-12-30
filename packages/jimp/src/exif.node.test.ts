@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, describe } from "vitest";
 import "@jimp/test-utils/image-snapshot";
 
@@ -171,6 +172,79 @@ function markers(jpeg: Buffer) {
 // Stored as 150x200 with orientation 6 (rotate 90 CW), 240 dpi, GPS and a
 // thumbnail, see images/exif-metadata/README.md
 const cameraPhoto = __dirname + "/images/exif-metadata/Canon_240dpi_6.jpg";
+
+describe("EXIF data with broken parts", () => {
+  /** The offset of a tag's entry in the camera photo's first IFD */
+  function findTag(jpeg: Buffer, tag: number) {
+    // SOI, the APP1 marker, its length, "Exif\0\0" and the TIFF header
+    const ifd = 2 + 4 + 6 + 8;
+
+    for (let i = 0; i < jpeg.readUInt16BE(ifd); i++) {
+      const entry = ifd + 2 + i * 12;
+
+      if (jpeg.readUInt16BE(entry) === tag) {
+        return entry;
+      }
+    }
+
+    throw new Error(`The photo has no tag ${tag}`);
+  }
+
+  const ORIENTATION = 0x0112;
+  const SOFTWARE = 0x0131;
+  const GPS_IFD = 0x8825;
+
+  test.each<[string, (jpeg: Buffer) => Buffer | void]>([
+    [
+      // Exif 3.0 added type 129, UTF-8 text
+      "a tag with a type exif-parser doesn't know",
+      (jpeg) => void jpeg.writeUInt16BE(129, findTag(jpeg, SOFTWARE) + 2),
+    ],
+    [
+      "a broken tag and an orientation with a signed type",
+      (jpeg) => {
+        const orientation = findTag(jpeg, ORIENTATION);
+
+        jpeg.writeUInt16BE(9, orientation + 2);
+        jpeg.writeInt32BE(6, orientation + 8);
+        jpeg.writeUInt16BE(0xffff, findTag(jpeg, SOFTWARE) + 2);
+      },
+    ],
+    [
+      "a GPS IFD outside of the file",
+      (jpeg) => void jpeg.writeUInt32BE(0x7fffffff, findTag(jpeg, GPS_IFD) + 8),
+    ],
+    [
+      "a thumbnail IFD outside of the file",
+      // The offset of the next IFD comes after the last entry
+      (jpeg) =>
+        void jpeg.writeUInt32BE(0x7fffffff, findTag(jpeg, GPS_IFD) + 12),
+    ],
+    [
+      "a fill byte before a marker",
+      (jpeg) =>
+        Buffer.concat([jpeg.subarray(0, 2), Buffer.of(0xff), jpeg.subarray(2)]),
+    ],
+  ])("still rotates a photo with %s", async (_, change) => {
+    const original = await Jimp.read(cameraPhoto);
+    const jpeg = await readFile(cameraPhoto);
+    const broken = change(jpeg) ?? jpeg;
+    const image = await Jimp.read(broken);
+    const stored = await Jimp.read(broken, { exifRotate: false });
+
+    expect([image.width, image.height]).toEqual([200, 150]);
+    expect(image.bitmap.data).toEqual(original.bitmap.data);
+    expect(getExifOrientation(image)).toBe(1);
+    expect([stored.width, stored.height]).toEqual([150, 200]);
+    expect(getExifOrientation(stored)).toBe(6);
+
+    // The rest of the EXIF data isn't lost
+    const output = await image.getBuffer("image/jpeg", { exif: true });
+
+    expect(output.includes("Canon EOS 5D Mark IV")).toBe(true);
+    expect(getExifOrientation(await Jimp.read(output))).toBe(1);
+  });
+});
 
 describe("EXIF preservation", () => {
   test("writes the EXIF data of the source with the exif option", async () => {

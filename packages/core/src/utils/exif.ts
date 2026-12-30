@@ -23,6 +23,8 @@ export const APP1 = 0xe1;
 const TYPE_SHORT = 3;
 const TYPE_LONG = 4;
 const TYPE_RATIONAL = 5;
+const TYPE_SSHORT = 8;
+const TYPE_SLONG = 9;
 
 const TAG_IMAGE_WIDTH = 0x0100;
 const TAG_IMAGE_LENGTH = 0x0101;
@@ -205,9 +207,9 @@ function patchExif(tiff: Buffer, { width, height, orientation }: ExifFields) {
     switch (entry.tag) {
       case TAG_ORIENTATION:
         // Leaving a stale orientation would rotate the pixels twice
-        if (entry.type === TYPE_SHORT) {
+        if (entry.type === TYPE_SHORT || entry.type === TYPE_SSHORT) {
           view.w16(entry.offset + 8, orientation);
-        } else if (entry.type === TYPE_LONG) {
+        } else if (entry.type === TYPE_LONG || entry.type === TYPE_SLONG) {
           view.w32(entry.offset + 8, orientation);
         } else {
           throw new Error("EXIF orientation has an unexpected type");
@@ -284,31 +286,86 @@ function patchExif(tiff: Buffer, { width, height, orientation }: ExifFields) {
   return { tiff, unit, xResolution, yResolution };
 }
 
+/** The EXIF (TIFF) data of a JPEG, as a view of `data` */
+function findExif(data: Buffer) {
+  for (const { marker, start, end } of readJpegSegments(data)) {
+    const payload = start + 4;
+    const tiff = payload + EXIF_HEADER.length;
+
+    if (marker === APP1 && data.subarray(payload, tiff).equals(EXIF_HEADER)) {
+      return data.subarray(tiff, end);
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Reads the orientation of a JPEG from the first IFD of its EXIF data, without
+ * looking at the values of other tags, so it doesn't matter if they're broken.
+ * Returns undefined if there's none.
+ */
+export function readJpegOrientation(data: Buffer) {
+  const tiff = findExif(data);
+
+  try {
+    if (!tiff) {
+      return undefined;
+    }
+
+    const view = tiffView(tiff);
+
+    if (view.u16(2) !== 42) {
+      return undefined;
+    }
+
+    const ifd = view.u32(4);
+    const count = view.u16(ifd);
+
+    for (let i = 0; i < count; i++) {
+      const entry = ifd + 2 + i * 12;
+
+      if (view.u16(entry) !== TAG_ORIENTATION) {
+        continue;
+      }
+
+      // Some photos use a signed type, which reads the same for 1 to 8
+      switch (view.u32(entry + 4) === 1 && view.u16(entry + 2)) {
+        case TYPE_SHORT:
+        case TYPE_SSHORT:
+          return view.u16(entry + 8);
+        case TYPE_LONG:
+        case TYPE_SLONG:
+          return view.u32(entry + 8);
+        default:
+          return undefined;
+      }
+    }
+  } catch {
+    // The byte order is unknown, or the IFD is cut off before the orientation
+  }
+
+  return undefined;
+}
+
 /**
  * Stores the EXIF block of a JPEG so it can be written back on encode.
  * Does nothing for other formats, or if the block can't be patched safely.
  */
 export function storeJpegExif(image: object, data: Buffer) {
-  for (const { marker, start, end } of readJpegSegments(data)) {
-    const payload = start + 4;
+  const exif = findExif(data);
 
-    if (
-      marker !== APP1 ||
-      !data.subarray(payload, payload + EXIF_HEADER.length).equals(EXIF_HEADER)
-    ) {
-      continue;
-    }
-
-    const tiff = Buffer.from(data.subarray(payload + EXIF_HEADER.length, end));
-
-    try {
-      patchExif(Buffer.from(tiff), { width: 1, height: 1, orientation: 1 });
-      rawExif.set(image, tiff);
-    } catch {
-      // Unreadable EXIF can't have its orientation fixed, so don't keep it
-    }
-
+  if (!exif) {
     return;
+  }
+
+  const tiff = Buffer.from(exif);
+
+  try {
+    patchExif(Buffer.from(tiff), { width: 1, height: 1, orientation: 1 });
+    rawExif.set(image, tiff);
+  } catch {
+    // Unreadable EXIF can't have its orientation fixed, so don't keep it
   }
 }
 
