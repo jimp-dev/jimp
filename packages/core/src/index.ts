@@ -153,6 +153,7 @@ async function fetchInput(
   }
 
   if (!response.ok) {
+    void cancel(response.body);
     throw new Error(`HTTP Status ${response.status} for url ${url}`);
   }
 
@@ -226,7 +227,7 @@ async function readBody(response: Response, maxBytes: number) {
   return data;
 }
 
-/** Stop a download. Not awaited, so it can't hide or delay the limit's error. */
+/** Stop a download. Not awaited, so it can't hide or delay the original error. */
 async function cancel(stream: { cancel?: () => unknown } | null) {
   try {
     await stream?.cancel?.();

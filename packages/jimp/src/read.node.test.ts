@@ -308,6 +308,42 @@ describe("read from a URL", () => {
     ).toContain("200 ms set by timeout");
   });
 
+  test.each(["read", "readFrames"] as const)(
+    "%s cancels the body of an HTTP error without waiting for it",
+    async (method) => {
+      const url = `${origin}/missing`;
+
+      for (const stop of [
+        async () => {},
+        () => Promise.reject(new Error("can't cancel")),
+        () => new Promise<void>(() => {}),
+      ]) {
+        const cancel = vi.fn(stop);
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array([1]));
+          },
+          cancel,
+        });
+        vi.stubGlobal("fetch", async () => new Response(body, { status: 404 }));
+
+        expect(await failure(Jimp[method](url))).toBe(
+          `HTTP Status 404 for url ${url}`,
+        );
+        expect(cancel).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
+
+  test("keeps the HTTP error when there is no response body", async () => {
+    const url = `${origin}/missing`;
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+
+    expect(await failure(Jimp.read(url))).toBe(
+      `HTTP Status 404 for url ${url}`,
+    );
+  });
+
   test("keeps the errors for failed requests", async () => {
     const options = { maxBytes: MB, timeout: 10_000 };
 
