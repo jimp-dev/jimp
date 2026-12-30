@@ -142,6 +142,48 @@ describe("Compare image difference", () => {
     expect(included.image.getPixelColor(2, 2)).toBe(0xff0000ff);
   });
 
+  describe("color spaces", () => {
+    const color = "color(display-p3 0.2 0.8 0.3)";
+    const p3 = () =>
+      new Jimp({ width: 4, height: 4, color, colorSpace: "display-p3" });
+
+    test("finds no difference between an image and its converted copy", () => {
+      const srgb = p3().toColorSpace("srgb");
+
+      expect(srgb.getPixelColor(0, 0)).not.toBe(p3().getPixelColor(0, 0));
+      expect(diff(p3(), srgb).percent).toBe(0);
+      expect(diff(srgb, p3()).percent).toBe(0);
+    });
+
+    test("finds the difference between equal values in different spaces", () => {
+      const red = { width: 4, height: 4, color: 0xff0000ff };
+      const srgb = new Jimp(red);
+      const displayP3 = new Jimp({ ...red, colorSpace: "display-p3" });
+
+      expect(diff(srgb, displayP3, 0.05).percent).toBe(1);
+      expect(diff(displayP3, srgb, 0.05).percent).toBe(1);
+    });
+
+    test("converts images of different sizes", () => {
+      const srgb = new Jimp({ width: 8, height: 8, color });
+
+      expect(diff(p3(), srgb).percent).toBe(0);
+      expect(diff(srgb, p3()).percent).toBe(0);
+    });
+
+    test("doesn't change the images", () => {
+      const image = p3();
+      const srgb = p3().toColorSpace("srgb");
+      const copies = [image.clone(), srgb.clone()];
+
+      diff(image, srgb);
+
+      expect(image.bitmap).toStrictEqual(copies[0]!.bitmap);
+      expect(srgb.bitmap).toStrictEqual(copies[1]!.bitmap);
+      expect(image.colorSpace).toBe("display-p3");
+    });
+  });
+
   test("throws for invalid colors", () => {
     expect(() => diff(imgs[0], imgs[1], { diffColor: "notacolor" })).toThrow(
       'Invalid color "notacolor"',
