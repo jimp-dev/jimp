@@ -453,20 +453,25 @@ export function pixelsInColorSpaceOf(
 const COLOR_FUNCTION =
   /^color\(\s*(srgb|display-p3)\s+([^\s/)]+)\s+([^\s/)]+)\s+([^\s/)]+)\s*(?:\/\s*([^\s)]+)\s*)?\)$/i;
 
+// A CSS number or percentage, or the `none` keyword, and nothing after it:
+// parseFloat alone would read "1foo" as 1 and "50%foo" as 50
+const CHANNEL =
+  /^(?:none|([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(%)?)$/i;
+
 function parseChannel(value: string, css: string) {
-  if (value === "none") {
-    return 0;
-  }
+  const match = CHANNEL.exec(value);
 
-  const number = value.endsWith("%")
-    ? parseFloat(value) / 100
-    : parseFloat(value);
-
-  if (Number.isNaN(number)) {
+  if (!match) {
     throw new Error(`Invalid color "${css}": bad channel "${value}"`);
   }
 
-  return clamp01(number);
+  if (match[1] === undefined) {
+    return 0;
+  }
+
+  const number = parseFloat(match[1]);
+
+  return clamp01(match[2] ? number / 100 : number);
 }
 
 /**
