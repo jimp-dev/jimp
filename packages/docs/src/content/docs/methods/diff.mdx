@@ -122,6 +122,7 @@ Try `brightness` and raise `threshold` until the change stops counting, or turn 
 
 - **Reading the diff image.** Pixels in `diffColor` (red by default) differ. Pixels in `aaColor` (yellow) differ too, but pixelmatch has detected them as anti-aliasing (the soft edge of a shape), and they aren't counted in `percent`. Everything else is `img1` in faded grayscale. With `diffMask`, anti-aliased pixels aren't drawn.
 - **Different sizes.** When the images aren't the same size, the one with more pixels is resized to the other's width and height (on a copy) before comparing, even if that changes its aspect ratio. The diff image has the smaller size.
+- **Different color spaces.** When one image is sRGB and the other has, say, a Display P3 profile, copies of both are converted to Display P3 first, so `diff` compares the colors you see and not the pixel values. See [Color spaces](/jimp/guides/color-spaces/).
 - **Transparency counts.** Each pixel is blended onto white before comparing, so the same color at a clearly different opacity is a difference.
 - **Invalid options.** Options are checked with zod. A `threshold` outside `0` to `1`, or one that isn't a number, throws a `ZodError` with the message `threshold must be a number between 0 and 1`. An invalid CSS color throws `Invalid color "<value>"`.
 - **Pixels or perception?** `diff` notices any change, including a one-pixel shift or recompression. To ask whether two images show the same picture, use [`distance`](/jimp/methods/distance/), which compares perceptual hashes.

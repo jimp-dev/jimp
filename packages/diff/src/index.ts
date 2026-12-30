@@ -1,6 +1,13 @@
 import { methods } from "@jimp/plugin-resize";
-import { JimpClass, RGBColor } from "@jimp/types";
-import { clone, cssColorToHex, getColorSpace, intToRGBA } from "@jimp/utils";
+import { Bitmap, JimpClass, RGBColor } from "@jimp/types";
+import {
+  clone,
+  cssColorToHex,
+  DISPLAY_P3_PROFILE,
+  getColorSpace,
+  intToRGBA,
+  pixelsInColorSpaceOf,
+} from "@jimp/utils";
 import { z } from "zod";
 
 import { pixelmatch } from "./pixelmatch.js";
@@ -70,7 +77,42 @@ function toRGBTuple(
 }
 
 /**
+ * Whether the pixel values of two images mean different colors. Images whose
+ * profile can't be converted are compared by their values.
+ */
+function needConversion(img1: JimpClass, img2: JimpClass) {
+  const space1 = getColorSpace(img1);
+  const space2 = getColorSpace(img2);
+
+  if (space1 === space2 || !space1.toXyz || !space2.toXyz) {
+    return false;
+  }
+
+  // Images read from two files have their own copy of the same custom profile
+  const profile1: Uint8Array | undefined = img1.iccProfile;
+  const profile2: Uint8Array | undefined = img2.iccProfile;
+
+  return !(
+    profile1?.length === profile2?.length &&
+    profile1?.every((byte, i) => byte === profile2?.[i])
+  );
+}
+
+/** A bitmap in the color space of `iccProfile`, converted to Display P3 */
+function toDisplayP3(bitmap: Bitmap, iccProfile?: Uint8Array): Bitmap {
+  const data = pixelsInColorSpaceOf(
+    { bitmap, iccProfile },
+    { iccProfile: DISPLAY_P3_PROFILE },
+  );
+
+  return { ...bitmap, data };
+}
+
+/**
  * Diffs two images and returns
+ *
+ * Images in different color spaces are compared by the colors they show, not
+ * by their pixel values.
  * @param img1 A Jimp image to compare
  * @param img2 A Jimp image to compare
  * @param options Options for the comparison and the output image, or the threshold as a number
@@ -138,6 +180,13 @@ export function diff<I extends JimpClass>(
         h: bmp1.height,
       }).bitmap;
     }
+  }
+
+  if (needConversion(img1, img2)) {
+    // Not to the space of one of the images: converting a Display P3 image to
+    // sRGB would clip the colors that make it different from an sRGB one
+    bmp1 = toDisplayP3(bmp1, img1.iccProfile);
+    bmp2 = toDisplayP3(bmp2, img2.iccProfile);
   }
 
   // Without diffMask pixelmatch paints every pixel, so the starting color only
