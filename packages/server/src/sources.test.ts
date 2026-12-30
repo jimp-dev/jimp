@@ -151,6 +151,36 @@ describe("fetchSource", () => {
     }
   });
 
+  test.each([
+    [new TypeError("connection reset"), 502, "Bad Gateway"],
+    [new DOMException("too slow", "TimeoutError"), 504, "Gateway Timeout"],
+  ] as const)(
+    "reports a body read failure (%s) as %i",
+    async (cause, status, text) => {
+      routes["https://assets.example.com/images/broken.png"] = () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(png.subarray(0, 8));
+            },
+            pull(controller) {
+              controller.error(cause);
+            },
+          }),
+        );
+
+      const onError = vi.fn();
+      const handler = createImageHandler({ Jimp, source, onError });
+      const response = await handler(
+        new Request("https://example.com/broken.png"),
+      );
+
+      expect(response.status).toBe(status);
+      expect(await response.text()).toBe(text);
+      expect(onError.mock.calls[0]![0].cause).toBe(cause);
+    },
+  );
+
   test("a slow origin is a 504", async () => {
     fetchMock.mockImplementationOnce(
       (_, init) =>

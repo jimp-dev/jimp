@@ -55,7 +55,13 @@ export interface RemoteSourceOptions extends FetchOptions {
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
-async function readLimited(response: Response, maxBytes: number) {
+function fetchError(url: URL, cause: unknown) {
+  return (cause as Error)?.name === "TimeoutError"
+    ? new ImageHandlerError(504, `Fetching ${url} timed out`, { cause })
+    : new ImageHandlerError(502, `Couldn't fetch ${url}`, { cause });
+}
+
+async function readLimited(response: Response, maxBytes: number, url: URL) {
   const length = Number(response.headers.get("Content-Length"));
 
   if (length > maxBytes) {
@@ -75,7 +81,15 @@ async function readLimited(response: Response, maxBytes: number) {
   const reader = response.body.getReader();
 
   for (;;) {
-    const { done, value } = await reader.read();
+    let chunk;
+
+    try {
+      chunk = await reader.read();
+    } catch (error) {
+      throw fetchError(url, error);
+    }
+
+    const { done, value } = chunk;
 
     if (done) break;
 
@@ -125,13 +139,7 @@ async function fetchImage(
     try {
       response = await fetch(url, { ...init, redirect: "manual", signal });
     } catch (error) {
-      throw (error as Error)?.name === "TimeoutError"
-        ? new ImageHandlerError(504, `Fetching ${url} timed out`, {
-            cause: error,
-          })
-        : new ImageHandlerError(502, `Couldn't fetch ${url}`, {
-            cause: error,
-          });
+      throw fetchError(url, error);
     }
 
     if (REDIRECTS.has(response.status)) {
@@ -164,17 +172,7 @@ async function fetchImage(
       );
     }
 
-    try {
-      return await readLimited(response, maxBytes);
-    } catch (error) {
-      if ((error as Error)?.name === "TimeoutError") {
-        throw new ImageHandlerError(504, `Fetching ${url} timed out`, {
-          cause: error,
-        });
-      }
-
-      throw error;
-    }
+    return readLimited(response, maxBytes, url);
   }
 }
 
