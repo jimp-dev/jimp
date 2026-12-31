@@ -127,11 +127,12 @@ const ParamsSchema = z
       .transform((value, ctx) => {
         try {
           // Hex without the #, which would need escaping in a URL
-          return cssColorToHex(
-            /^([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)
-              ? `#${value}`
-              : value,
-          );
+          const css = /^([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)
+            ? `#${value}`
+            : value;
+          // Validate before loading the image, but keep the original color
+          // in case its gamut is wider than sRGB.
+          return { css, srgb: cssColorToHex(css) };
         } catch {
           ctx.addIssue({
             code: "custom",
@@ -175,7 +176,7 @@ export interface ImageParams {
    */
   format?: string;
   quality?: number;
-  background?: number;
+  background?: { css: string; srgb: number };
 }
 
 function formatIssues(error: z.ZodError) {

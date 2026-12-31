@@ -190,6 +190,30 @@ describe("params", () => {
     expect(image.getPixelColor(10, 50)).toBe(0xff0000ff);
   });
 
+  test.each([
+    ["ff0000", 0xea3323ff],
+    ["color(display-p3 1 0.25 0)", 0xff4000ff],
+  ])(
+    "fit=contain draws bg=%s in the image's color space",
+    async (bg, color) => {
+      const photo = new Jimp({
+        width: 4,
+        height: 2,
+        color: 0x0000ffff,
+        colorSpace: "display-p3",
+      });
+      const serve = createHandler({
+        source: () => photo.getBuffer("image/png"),
+      });
+      const image = await readImage(
+        await get(serve, `/images/photo.png?w=4&h=4&fit=contain&bg=${bg}`),
+      );
+
+      expect(image.colorSpace).toBe("display-p3");
+      expect(image.getPixelColor(2, 0)).toBe(color);
+    },
+  );
+
   test("fit=contain letterboxes with transparency by default", async () => {
     const image = await readImage(
       await get(handler, "/images/halves.png?w=100&h=100&fit=contain"),

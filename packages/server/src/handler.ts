@@ -1,3 +1,4 @@
+import { cssColorToHex, getColorSpace } from "@jimp/utils";
 import { z } from "zod";
 
 import { sha256, toBase64Url } from "./encoding.js";
@@ -26,6 +27,7 @@ export type ImageSource = (
 export interface JimpImage {
   bitmap: { width: number; height: number };
   background: number;
+  iccProfile?: Uint8Array;
   mime?: string;
   formats: { mime: string; hasAlpha?: boolean; encode?: unknown }[];
   apply(edits: ImageEdit[]): unknown;
@@ -696,7 +698,9 @@ export function createImageHandler(options: ImageHandlerOptions) {
     const sourceSize = Math.max(image.bitmap.width, image.bitmap.height);
 
     if (params.background !== undefined) {
-      image.background = params.background;
+      image.background = image.iccProfile
+        ? cssColorToHex(params.background.css, getColorSpace(image))
+        : params.background.srgb;
     }
 
     const largest = Math.max(maxSize, sourceSize);
