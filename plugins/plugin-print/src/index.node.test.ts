@@ -1146,6 +1146,62 @@ describe("Write text over image", function () {
     expect(lines[1]).toEqual(["y".repeat(12)]);
   });
 
+  test("drops spaces at a wrap before a short word", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const maxWidth = measureText(font, "A ");
+
+    expect(splitLines(font, "A  A", maxWidth)).toEqual({
+      lines: [["A"], ["A"]],
+      longestLine: measureText(font, "A"),
+    });
+  });
+
+  test("drops spaces at a wrap before a split word", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const maxWidth = measureText(font, "A ");
+
+    expect(splitLines(font, "A  AAA", maxWidth)).toEqual({
+      lines: [["A"], ["A"], ["A"], ["A"]],
+      longestLine: measureText(font, "A"),
+    });
+  });
+
+  test("right-aligns a wrap at multiple spaces like an explicit line break", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const maxWidth = 18;
+    const print = (text: string) =>
+      new Jimp({ width: maxWidth, height: font.common.lineHeight * 2 }).print({
+        font,
+        x: 0,
+        y: 0,
+        text: { text, alignmentX: HorizontalAlign.RIGHT },
+        maxWidth,
+      });
+
+    expect(print("A  A").bitmap.data.equals(print("A\nA").bitmap.data)).toBe(
+      true,
+    );
+  });
+
+  test("drops all trailing spaces when they don't all fit", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const dropped = { lines: [["A"]], longestLine: measureText(font, "A") };
+
+    expect(splitLines(font, "A  ", measureText(font, "A"))).toEqual(dropped);
+    expect(splitLines(font, "A  ", measureText(font, "A "))).toEqual(dropped);
+  });
+
+  test("keeps trailing spaces on an unwrapped line", async () => {
+    const font = await loadFont(fonts.SANS_16_BLACK);
+    const text = "A  ";
+    const maxWidth = measureText(font, text);
+
+    expect(splitLines(font, text, maxWidth)).toEqual({
+      lines: [["A", "", ""]],
+      longestLine: maxWidth,
+    });
+  });
+
   test("words that only overflow with their trailing space are kept", async () => {
     const font = await loadFont(fonts.SANS_16_BLACK);
     const maxWidth = measureText(font, "xxxx") + 1;

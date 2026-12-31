@@ -153,6 +153,14 @@ function isOnlySpaces(line: string[]) {
   return line.every((word) => word === "");
 }
 
+function dropTrailingSpaces(line: string[]) {
+  while (line.at(-1) === "") {
+    line.pop();
+  }
+
+  return line;
+}
+
 /** Wraps a line of text without line breaks at `maxWidth` */
 function wrapLine(font: BmFont, text: string, maxWidth: number) {
   const words = text.split(" ");
@@ -200,7 +208,9 @@ function wrapLine(font: BmFont, text: string, maxWidth: number) {
           currentWidth = length;
           currentLastChar = char;
         } else if (length > maxWidth) {
-          const line = current ? [...currentLine, current] : currentLine;
+          const line = current
+            ? [...currentLine, current]
+            : dropTrailingSpaces(currentLine);
 
           // A character wider than maxWidth doesn't leave an empty line before it
           if (!isOnlySpaces(line)) {
@@ -243,7 +253,7 @@ function wrapLine(font: BmFont, text: string, maxWidth: number) {
     } else {
       // Spaces where the line wraps are dropped, not left on a line of their own
       if (!isOnlySpaces(currentLine)) {
-        lines.push(currentLine);
+        lines.push(dropTrailingSpaces(currentLine));
       }
 
       if (word) {
