@@ -8,8 +8,10 @@ import http from "http";
 import type { AddressInfo } from "net";
 import path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
+import { deflateSync, inflateSync } from "zlib";
 
 import { measureText, methods } from "./index.js";
+import { readTable } from "./kerning.js";
 import { loadTTF, type VectorFont } from "./load-ttf.js";
 
 const Jimp = createJimp({ formats: [png], plugins: [methods, drawMethods] });
@@ -118,6 +120,39 @@ describe("loadTTF in Node", () => {
     ).rejects.toThrow(
       'loadTTF: the data isn\'t a TrueType, OpenType or WOFF font (it starts with "Copy").',
     );
+  });
+
+  test("reads a compressed WOFF table up to the length the font gives", async () => {
+    const length = 100_000;
+    const font = await fs.readFile(fixture("Inter-Regular.woff"));
+    const view = new DataView(font.buffer, font.byteOffset, font.byteLength);
+    const tags = Array.from({ length: view.getUint16(12) }, (_, i) =>
+      font.toString("latin1", 44 + i * 20, 48 + i * 20),
+    );
+    const record = 44 + tags.indexOf("GPOS") * 20;
+    const offset = view.getUint32(record + 4);
+    // The table, padded with a megabyte that it never says is there
+    const compressed = deflateSync(
+      Buffer.concat([
+        inflateSync(font.subarray(offset, offset + view.getUint32(record + 8))),
+        Buffer.alloc(1024 * 1024),
+      ]),
+      { level: 9 },
+    );
+    const bomb = Buffer.concat([font, compressed]);
+    const bombView = new DataView(bomb.buffer, bomb.byteOffset, bomb.length);
+
+    bombView.setUint32(8, bomb.length);
+    bombView.setUint32(record + 4, font.length);
+    bombView.setUint32(record + 8, compressed.length);
+    bombView.setUint32(record + 12, length);
+
+    expect((await readTable(bomb, "GPOS"))?.byteLength).toBe(length);
+
+    // The kerning still comes out of the part the length covers
+    const [a, v] = inter.opentype.stringToGlyphs("AV");
+
+    expect((await loadTTF(bomb)).kerning(a!.index, v!.index)).toBe(-140);
   });
 });
 
