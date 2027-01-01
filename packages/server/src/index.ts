@@ -13,7 +13,7 @@ export {
 } from "./handler.js";
 export { ImageHandlerError } from "./errors.js";
 export { encodeEdits, type ImageEdit } from "./params.js";
-export { signUrl } from "./sign.js";
+export { signUrl, type SignUrlOptions } from "./sign.js";
 export {
   fetchSource,
   remoteSource,

@@ -3,6 +3,19 @@ import { fromBase64Url, toBase64Url, utf8 } from "./encoding.js";
 /** The query param that holds the signature */
 export const SIGNATURE_PARAM = "s";
 
+/** The query param that holds when a signed URL expires, in Unix seconds */
+export const EXPIRES_PARAM = "expires";
+
+export interface SignUrlOptions {
+  /**
+   * When the URL stops working. It's added as the `expires` param, in whole
+   * seconds (rounded down), and the signature covers it. Responses aren't
+   * cached for longer than that.
+   * @default the URL never expires
+   */
+  expires?: Date;
+}
+
 const keys = new Map<string, Promise<CryptoKey>>();
 
 function importKey(secret: string) {
@@ -65,6 +78,7 @@ function signedSearch(url: URL, signature: string) {
  * sign any URL.
  * @param url An absolute URL, or a path and query like `/images/cat.jpg?w=200`
  * @param secret The secret the handler checks signatures with
+ * @param options Pass `expires` to make the URL stop working at some point
  * @returns The URL with an `s` param, relative if `url` was relative
  * @example
  * ```ts
@@ -72,10 +86,30 @@ function signedSearch(url: URL, signature: string) {
  *
  * const src = await signUrl("/images/cat.jpg?w=400&fm=auto", env.IMAGE_SECRET);
  * // "/images/cat.jpg?fm=auto&w=400&s=…"
+ *
+ * // Works for an hour
+ * const temporary = await signUrl("/images/cat.jpg?w=400", env.IMAGE_SECRET, {
+ *   expires: new Date(Date.now() + 60 * 60 * 1000),
+ * });
  * ```
  */
-export async function signUrl(url: string | URL, secret: string) {
+export async function signUrl(
+  url: string | URL,
+  secret: string,
+  { expires }: SignUrlOptions = {},
+) {
   const parsed = toUrl(url);
+
+  if (expires !== undefined) {
+    const seconds = Math.floor(expires.getTime() / 1000);
+
+    if (!(seconds >= 0)) {
+      throw new Error("expires must be a valid date");
+    }
+
+    parsed.searchParams.set(EXPIRES_PARAM, String(seconds));
+  }
+
   const signature = await crypto.subtle.sign(
     "HMAC",
     await importKey(secret),

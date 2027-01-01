@@ -155,6 +155,7 @@ const ParamsSchema = z
       .optional(),
     flip: oneOf("flip", ["h", "v", "hv"] as const).optional(),
     edits: z.string().optional(),
+    expires: wholeNumber("expires", 0, Infinity).optional(),
   })
   .strict();
 
@@ -176,6 +177,8 @@ export interface ImageParams {
   format?: string;
   quality?: number;
   background?: number;
+  /** When the signed URL expires, in Unix seconds */
+  expires?: number;
 }
 
 function formatIssues(error: z.ZodError) {
@@ -328,5 +331,6 @@ export function parseParams(searchParams: URLSearchParams): ImageParams {
         : FORMATS[params.fm],
     quality: params.q,
     background: params.bg,
+    expires: params.expires,
   };
 }

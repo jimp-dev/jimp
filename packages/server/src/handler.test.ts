@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createJimp } from "@jimp/core";
 import webp from "@jimp/wasm-webp";
 import avif from "@jimp/wasm-avif";
@@ -574,6 +574,125 @@ describe("signing", () => {
       const url = await signUrl("/images/halves.png?w=50", key);
       expect((await get(rotating, url)).status).toBe(200);
     }
+  });
+
+  describe("expires", () => {
+    const now = new Date("2030-01-01T00:00:00Z");
+    const inSeconds = (seconds: number) =>
+      new Date(now.getTime() + seconds * 1000);
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test("a signed URL works until it expires", async () => {
+      const url = await signUrl("/images/halves.png?w=50", secret, {
+        expires: inSeconds(60),
+      });
+
+      expect(url).toMatch(
+        /^\/images\/halves\.png\?expires=1893456060&w=50&s=[\w-]{43}$/,
+      );
+
+      const response = await get(handler, url);
+      const etag = response.headers.get("ETag")!;
+      expect((await readImage(response)).bitmap.width).toBe(50);
+
+      vi.setSystemTime(inSeconds(59));
+      expect((await get(handler, url)).status).toBe(200);
+
+      vi.setSystemTime(inSeconds(60));
+      const expired = await get(handler, url);
+      expect(expired.status).toBe(403);
+      expect(await expired.text()).toBe("The URL has expired");
+      expect(expired.headers.get("Cache-Control")).toBe("no-store");
+
+      // Not even to say that the client's copy is still good
+      const revalidated = await get(handler, url, { "If-None-Match": etag });
+      expect(revalidated.status).toBe(403);
+    });
+
+    test("doesn't load the source of an expired URL", async () => {
+      const source = vi.fn(memorySource);
+      const url = await signUrl("/images/halves.png", secret, {
+        expires: inSeconds(-1),
+      });
+
+      const response = await get(createHandler({ secret, source }), url);
+      expect(response.status).toBe(403);
+      expect(source).not.toHaveBeenCalled();
+    });
+
+    test("expires can't be changed or removed", async () => {
+      const url = await signUrl("/images/halves.png?w=50", secret, {
+        expires: inSeconds(60),
+      });
+
+      for (const changed of [
+        url.replace("expires=1893456060", "expires=1993456060"),
+        url.replace("expires=1893456060&", ""),
+      ]) {
+        const response = await get(handler, changed);
+        expect(response.status, changed).toBe(403);
+        expect(await response.text()).toBe("The signature isn't valid");
+      }
+    });
+
+    test("expires needs a signature", async () => {
+      const path = "/images/halves.png?expires=1893456060";
+      const optional = createHandler({ secret, requireSignature: false });
+
+      const optionalResponse = await get(optional, path);
+      expect(optionalResponse.status).toBe(403);
+      expect(await optionalResponse.text()).toBe(
+        "The expires param needs a signature",
+      );
+
+      const unsignedResponse = await get(createHandler(), path);
+      expect(unsignedResponse.status).toBe(400);
+      expect(await unsignedResponse.text()).toBe(
+        "The expires param is only accepted on signed URLs",
+      );
+    });
+
+    test("signUrl rejects invalid dates", async () => {
+      await expect(
+        signUrl("/images/halves.png", secret, { expires: new Date("soon") }),
+      ).rejects.toThrow("expires must be a valid date");
+    });
+
+    test.each([
+      [undefined, "public, max-age=60"],
+      ["public, max-age=30", "public, max-age=30"],
+      [
+        "public, max-age=600, s-maxage=6000, immutable",
+        "public, max-age=60, s-maxage=60, immutable",
+      ],
+      ["max-age=600, stale-if-error=600", "max-age=60"],
+      ["private", "private, max-age=60"],
+      ["no-store", "no-store"],
+    ])(
+      "caches don't keep the image for longer, with cacheControl %s",
+      async (cacheControl, expected) => {
+        const url = await signUrl("/images/halves.png", secret, {
+          expires: inSeconds(60),
+        });
+        const caching = createHandler({ secret, cacheControl });
+        const response = await get(caching, url);
+
+        expect(response.headers.get("Cache-Control")).toBe(expected);
+
+        const notModified = await get(caching, url, {
+          "If-None-Match": response.headers.get("ETag")!,
+        });
+        expect(notModified.status).toBe(304);
+        expect(notModified.headers.get("Cache-Control")).toBe(expected);
+      },
+    );
   });
 
   test("edits runs signed edits", async () => {
