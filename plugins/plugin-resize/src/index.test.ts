@@ -158,6 +158,47 @@ describe("Resize images", () => {
     });
   });
 
+  describe("default mode keeps the image centered when it's enlarged", () => {
+    /** An opaque gray image, one pixel wide or tall */
+    function gray(values: number[], width: number, height: number) {
+      return jimp.fromBitmap({
+        width,
+        height,
+        data: Buffer.from(values.flatMap((v) => [v, v, v, 255])),
+      });
+    }
+
+    function values(image: ReturnType<typeof gray>) {
+      return Array.from(image.bitmap.data.filter((_, i) => i % 4 === 0));
+    }
+
+    // from ImageMagick's `-filter Triangle`
+    const line = [0, 0, 255, 0, 0];
+    const tests: [number[], number, number[]][] = [
+      [[0, 100, 200], 4, [0, 63, 138, 200]],
+      [[0, 100, 200], 6, [0, 25, 75, 125, 175, 200]],
+      [[0, 100, 200], 9, [0, 0, 33, 67, 100, 133, 167, 200, 200]],
+      [line, 6, [0, 0, 149, 149, 0, 0]],
+      [line, 10, [0, 0, 0, 64, 191, 191, 64, 0, 0, 0]],
+    ];
+
+    for (const [source, size, expected] of tests) {
+      const { length } = source;
+
+      test(`${source} to ${size} wide`, () => {
+        const image = gray(source, length, 1).resize({ w: size, h: 1 });
+
+        expect(values(image)).toEqual(expected);
+      });
+
+      test(`${source} to ${size} high`, () => {
+        const image = gray(source, 1, length).resize({ w: 1, h: size });
+
+        expect(values(image)).toEqual(expected);
+      });
+    }
+  });
+
   describe("doesn't darken the edges of transparent images", () => {
     // a white 20x20 square on transparent black
     function square() {
