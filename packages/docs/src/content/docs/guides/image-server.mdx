@@ -217,6 +217,7 @@ app.listen(3000);
 | `rot`       | `90`, `180`, `270`                                          | Rotate clockwise by this many degrees, before resizing.                                                                                               |
 | `flip`      | `h`, `v`, `hv`                                              | Mirror horizontally, vertically or both.                                                                                                              |
 | `edits`     | base64url JSON                                              | Any list of [edits](/jimp/methods/apply/), on [signed URLs](#the-edits-param) only.                                                                   |
+| `expires`   | Unix time in seconds                                        | When the [signed URL](#signed-urls) stops working, added by `signUrl`.                                                                                |
 | `s`         | signature                                                   | The [URL signature](#signed-urls), added by `signUrl`.                                                                                                |
 
 Params can be in any order, and each can be given once.
@@ -383,8 +384,19 @@ So each signed transform has exactly one URL, and people can't make your CDN mis
 The host isn't signed, so the same URL works on every domain you serve.
 A URL without a valid signature is a 403.
 
+- **Expiring URLs:** pass `expires` to make a URL stop working, e.g. for images only some people can see. After that it's a 403, and until then `Cache-Control` doesn't let caches keep the image for longer than the URL works. Sign the URL again to get a new one.
 - **Rotating secrets:** pass `secret: [newSecret, oldSecret]`. Signatures from either are accepted while you re-sign your URLs with the new one.
-- **Signing only some requests:** with `requireSignature: false`, unsigned URLs are accepted too, and only the `edits` param needs a signature.
+- **Signing only some requests:** with `requireSignature: false`, unsigned URLs are accepted too, and only the `edits` and `expires` params need a signature. The same image can be requested without them, so `expires` doesn't keep anyone out.
+
+```ts title="page.ts"
+// Works for an hour
+const src = await signUrl("/images/cats/tom.jpg?w=400", process.env.IMAGE_SECRET, {
+  expires: new Date(Date.now() + 60 * 60 * 1000),
+});
+```
+
+Each `expires` makes a different URL, which caches store separately.
+For URLs you make on every page view, round the date, e.g. to the next hour, so they can still be cached.
 
 ### The `edits` param
 
@@ -461,7 +473,7 @@ Signed `edits` can still ask for expensive work, like a large `blur` or a big `r
 
 Image responses have:
 
-- `Cache-Control`: `public, max-age=86400, stale-while-revalidate=604800` by default. Set `cacheControl` to change it, e.g. `"public, max-age=31536000, immutable"` if your originals never change at the same path.
+- `Cache-Control`: `public, max-age=86400, stale-while-revalidate=604800` by default. Set `cacheControl` to change it, e.g. `"public, max-age=31536000, immutable"` if your originals never change at the same path. For a URL that [expires](#signed-urls), `max-age` and `s-maxage` are lowered to the time it has left, and `stale-while-revalidate` and `stale-if-error` are left out.
 - `ETag`: a strong ETag made from a hash of the source file, the params, the format `fm=auto` picked, and the options that change the output. The same image and params always get the same ETag.
 - `Vary: Accept`, for `fm=auto`.
 

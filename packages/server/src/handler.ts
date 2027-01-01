@@ -3,7 +3,12 @@ import { z } from "zod";
 import { sha256, toBase64Url } from "./encoding.js";
 import { ImageHandlerError } from "./errors.js";
 import { parseParams, type ImageEdit } from "./params.js";
-import { canonicalQuery, SIGNATURE_PARAM, verifyUrl } from "./sign.js";
+import {
+  canonicalQuery,
+  EXPIRES_PARAM,
+  SIGNATURE_PARAM,
+  verifyUrl,
+} from "./sign.js";
 
 /** Encoded image data a source can return */
 export type SourceData = ArrayBuffer | ArrayBufferView | Blob;
@@ -232,7 +237,8 @@ export interface ImageHandlerOptions {
   defaultFormat?: "original" | "auto";
   /**
    * The Cache-Control header for images and 304 responses. Error responses
-   * have `no-store`.
+   * have `no-store`. For a signed URL that expires, `max-age` and `s-maxage`
+   * are lowered to the time it has left.
    * @default "public, max-age=86400, stale-while-revalidate=604800"
    */
   cacheControl?: string;
@@ -343,6 +349,36 @@ function matchesEtag(ifNoneMatch: string, etag: string) {
     .split(",")
     .map((value) => value.trim().replace(/^W\//, ""))
     .some((value) => value === etag);
+}
+
+/**
+ * Lower a Cache-Control header's lifetimes to `seconds`, so caches don't keep
+ * serving an image after its URL expires
+ */
+function limitCacheControl(cacheControl: string, seconds: number) {
+  const directives = cacheControl
+    .split(",")
+    .map((directive) => directive.trim())
+    // They let caches serve the image after max-age
+    .filter(
+      (directive) => !/^stale-(while-revalidate|if-error)\b/i.test(directive),
+    )
+    .map((directive) =>
+      directive.replace(
+        /^(max-age|s-maxage)="?(\d+)"?$/i,
+        (_, name: string, age: string) =>
+          `${name}=${Math.min(Number(age), seconds)}`,
+      ),
+    );
+
+  // Without a max-age, caches can choose how long to keep the image
+  if (
+    !directives.some((directive) => /^(max-age=|no-store$)/i.test(directive))
+  ) {
+    directives.push(`max-age=${seconds}`);
+  }
+
+  return directives.filter(Boolean).join(", ");
 }
 
 /** Split the path after `basePath` into checked, decoded segments */
@@ -600,7 +636,21 @@ export function createImageHandler(options: ImageHandlerOptions) {
           );
     }
 
+    // Anyone could remove it from an unsigned URL
+    if (!isSigned && url.searchParams.has(EXPIRES_PARAM)) {
+      throw secrets.length > 0
+        ? new ImageHandlerError(403, "The expires param needs a signature")
+        : new ImageHandlerError(
+            400,
+            "The expires param is only accepted on signed URLs",
+          );
+    }
+
     const params = parseParams(url.searchParams);
+
+    if (params.expires !== undefined && Date.now() >= params.expires * 1000) {
+      throw new ImageHandlerError(403, "The URL has expired");
+    }
 
     for (const [name, value] of [
       ["w", params.width],
@@ -670,7 +720,13 @@ export function createImageHandler(options: ImageHandlerOptions) {
       ),
     )}"`;
     const headers = new Headers({
-      "Cache-Control": cacheControl,
+      "Cache-Control":
+        params.expires === undefined
+          ? cacheControl
+          : limitCacheControl(
+              cacheControl,
+              Math.max(0, params.expires - Math.ceil(Date.now() / 1000)),
+            ),
       ETag: etag,
       "X-Content-Type-Options": "nosniff",
     });
