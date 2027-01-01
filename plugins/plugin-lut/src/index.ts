@@ -82,11 +82,18 @@ export const methods = {
     let table: LutTable;
 
     if (typeof lut === "object" && lut !== null && "bitmap" in lut) {
-      table = haldTable(JimpClassSchema.parse(lut) as JimpClass);
+      const hald = JimpClassSchema.parse(lut) as JimpClass;
+      const pixels = hald.bitmap.data;
+      const dst = image.bitmap.data;
+      table = haldTable(hald);
 
-      // Grading a Hald image with itself would read pixels already changed
-      if (table.data === image.bitmap.data) {
-        table.data = Uint8Array.from(image.bitmap.data);
+      // Overlapping views can overwrite Hald entries needed by later pixels.
+      if (
+        pixels.buffer === dst.buffer &&
+        pixels.byteOffset < dst.byteOffset + dst.byteLength &&
+        dst.byteOffset < pixels.byteOffset + pixels.byteLength
+      ) {
+        table.data = Uint8Array.from(pixels);
       }
     } else {
       const parsed = LutSchema.parse(lut);

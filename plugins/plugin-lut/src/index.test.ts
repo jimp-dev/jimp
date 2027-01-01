@@ -398,6 +398,21 @@ describe("colorGrade", () => {
     expect(hald.bitmap.data).toEqual(expected.bitmap.data);
   });
 
+  test("can grade a strip that shares pixels with the Hald image", () => {
+    const hald = makeHald(2, ([r, g, b]) => [g, b, r]);
+    const { width, height, data } = hald.bitmap;
+    const strip = new Jimp({
+      width,
+      height: height - 1,
+      data: data.subarray(width * 4),
+    });
+    const expected = strip.clone().colorGrade(hald);
+
+    strip.colorGrade(hald);
+
+    expect(strip.bitmap.data).toEqual(expected.bitmap.data);
+  });
+
   test("works in apply", () => {
     const lut = makeLut(2, swapAndInvert);
 
