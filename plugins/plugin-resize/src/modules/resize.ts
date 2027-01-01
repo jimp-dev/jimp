@@ -107,16 +107,20 @@ Resize.prototype._resizeWidthInterpolatedRGBChannels = function (
   const firstWeights = new Float64Array(targetWidth).fill(1);
   const secondWeights = new Float64Array(targetWidth);
 
+  // How far the center of the first target column is from the center of the
+  // first source column, in source pixels
+  const startOffset = (1 - ratioWeight) / 2;
+
   let weight = 0;
   let column = 0;
 
   // Handle for only one interpolation input being valid for start calculation:
-  for (; weight < 1 / 3; column++, weight += ratioWeight) {
+  for (; weight < startOffset; column++, weight += ratioWeight) {
     pixelOffsets[column] = 0;
   }
 
   // Adjust for overshoot of the last pass's counter:
-  weight -= 1 / 3;
+  weight -= startOffset;
 
   for (
     const interpolationWidthSourceReadStop = this.widthOriginal - 1;
@@ -352,6 +356,8 @@ Resize.prototype.resizeHeightInterpolated = function (buffer) {
   const ratioWeight = this.ratioWeightHeightPass;
   const outputBuffer = this.heightBuffer;
   const row = this.outputRow;
+  // The same as in the width pass
+  const startOffset = (1 - ratioWeight) / 2;
 
   let weight = 0;
   let finalOffset = 0;
@@ -363,7 +369,7 @@ Resize.prototype.resizeHeightInterpolated = function (buffer) {
   let interpolationHeightSourceReadStop;
 
   // Handle for only one interpolation input being valid for start calculation:
-  for (; weight < 1 / 3; weight += ratioWeight) {
+  for (; weight < startOffset; weight += ratioWeight) {
     for (
       pixelOffset = 0;
       pixelOffset < this.targetWidthMultipliedByChannels;
@@ -377,7 +383,7 @@ Resize.prototype.resizeHeightInterpolated = function (buffer) {
   }
 
   // Adjust for overshoot of the last pass's counter:
-  weight -= 1 / 3;
+  weight -= startOffset;
 
   for (
     interpolationHeightSourceReadStop = this.heightOriginal - 1;
