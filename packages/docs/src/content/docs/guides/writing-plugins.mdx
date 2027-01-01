@@ -254,7 +254,7 @@ Pixel values are always in the image's own color space, so most methods don't ne
 - **A method that creates a new image and draws the original onto it** should give the new image the original's profile, as in the example above. [`composite`](/jimp/methods/composite/) and [`blit`](/jimp/methods/blit/) convert a source in a different color space, so without the profile the original's colors are converted to sRGB.
 
 <Aside type="caution" title="Method names are shared">
-  Plugins are applied in order, and each method is set directly on every image.
+  Plugins are applied in order, and each method is added to the Jimp class.
   A plugin method with the same name as another plugin's method, or as a
   built-in method such as `composite` or `scan`, replaces it. Pick names that
   won't clash.

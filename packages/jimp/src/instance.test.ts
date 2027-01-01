@@ -105,6 +105,25 @@ describe("methods that return the image", () => {
   });
 });
 
+describe("plugin methods", () => {
+  test("belong to the class, not to each image", () => {
+    const image = makeImage();
+
+    expect(image.resize).toBe(makeImage().resize);
+    expect(Object.keys(image)).not.toContain("resize");
+  });
+
+  test("replace a built-in method with the same name", () => {
+    const ClashingJimp = createJimp({
+      plugins: [{ hasAlpha: () => "from the plugin" }],
+    });
+    const image = new ClashingJimp({ width: 1, height: 1, color: blue });
+
+    expect(image.hasAlpha()).toBe("from the plugin");
+    expect(makeImage().hasAlpha()).toBe(false);
+  });
+});
+
 describe("clone", () => {
   test("returns an independent copy with the plugin methods", () => {
     const image = makeImage().setPixelColor(red, 0, 0);
