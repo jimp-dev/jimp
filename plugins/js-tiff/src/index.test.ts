@@ -11,6 +11,7 @@ type Entry = [tag: number, type: number, count: number, value: number];
 
 const SHORT = 3;
 const LONG = 4;
+const RATIONAL = 5;
 const UNDEFINED = 7;
 
 /**
@@ -166,7 +167,7 @@ function createCmykTiff({
 /**
  * Build a TIFF with PlanarConfiguration 2, where each strip or tile holds one
  * sample of its pixels. `chunks` are the strips or tiles of the first sample,
- * then those of the second and so on.
+ * then those of the second and so on. There have to be at least 2.
  */
 function createPlanarTiff({
   width,
@@ -176,6 +177,7 @@ function createPlanarTiff({
   bitsPerSample = 8,
   compression = 1,
   photometric = 2,
+  planarConfiguration = 2,
   extraSample,
   extra = [],
   rowsPerStrip = height,
@@ -189,6 +191,7 @@ function createPlanarTiff({
   bitsPerSample?: number;
   compression?: number;
   photometric?: number;
+  planarConfiguration?: number;
   extraSample?: number;
   extra?: Entry[];
   rowsPerStrip?: number;
@@ -227,7 +230,7 @@ function createPlanarTiff({
           [279, LONG, chunks.length, pixelOffset + tableSize],
         ] as Entry[])),
     [277, SHORT, 1, samplesPerPixel],
-    [284, SHORT, 1, 2],
+    [284, SHORT, 1, planarConfiguration],
     ...(tileSize
       ? ([
           [322, LONG, 1, tileSize],
@@ -242,6 +245,26 @@ function createPlanarTiff({
   const pixelOffset = 8 + 2 + getEntries(0).length * 12 + 4;
 
   return createTiff(getEntries, { pixels: getPixels(pixelOffset), bigEndian });
+}
+
+/**
+ * Build a YCbCr TIFF from at least 2 strips or tiles. `subsampling` is how many
+ * pixels across and down share their chroma.
+ */
+function createYcbcrTiff({
+  subsampling: [across, down] = [1, 1],
+  extra = [],
+  ...options
+}: {
+  subsampling?: [across: number, down: number];
+} & Omit<Parameters<typeof createPlanarTiff>[0], "samplesPerPixel">) {
+  return createPlanarTiff({
+    samplesPerPixel: 3,
+    photometric: 6,
+    planarConfiguration: 1,
+    extra: [[530, SHORT, 2, across | (down << 16)], ...extra],
+    ...options,
+  });
 }
 
 /**
@@ -310,6 +333,17 @@ function toUint16LE(samples: number[]) {
 /** Split 16 bit samples into big endian bytes */
 function toUint16BE(samples: number[]) {
   return samples.flatMap((sample) => [sample >> 8, sample & 0xff]);
+}
+
+/** The color of every pixel, in rows */
+function getRows(image: {
+  width: number;
+  height: number;
+  getPixelColor: (x: number, y: number) => number;
+}) {
+  return Array.from({ length: image.height }, (_, y) =>
+    Array.from({ length: image.width }, (_, x) => image.getPixelColor(x, y))
+  );
 }
 
 /** The gray of every pixel, checking that they're gray and opaque */
@@ -1145,6 +1179,190 @@ describe("TIFF", () => {
     await expect(jimp.read(crafted)).rejects.toThrow(
       "Unsupported CMYK TIFF bits per sample 4, only 8 and 16 are supported"
     );
+  });
+
+  test("decodes a YCbCr TIFF", async () => {
+    const image = await jimp.read(
+      createYcbcrTiff({
+        width: 2,
+        height: 2,
+        rowsPerStrip: 1,
+        chunks: [
+          [76, 85, 255, 150, 44, 21],
+          [29, 255, 107, 200, 128, 128],
+        ],
+      })
+    );
+
+    expect(getRows(image)).toEqual([
+      [0xfe0000ff, 0x00ff01ff],
+      [0x0000feff, 0xc8c8c8ff],
+    ]);
+  });
+
+  // The chroma is gray, apart from the blocks with a red and a blue one
+  test.each<[string, Parameters<typeof createYcbcrTiff>[0], number[][]]>([
+    [
+      "2x1 chroma subsampling",
+      {
+        width: 3,
+        height: 2,
+        subsampling: [2, 1],
+        rowsPerStrip: 1,
+        chunks: [
+          [10, 20, 128, 128, 76, 0, 85, 255],
+          [40, 50, 128, 128, 60, 0, 128, 128],
+        ],
+      },
+      [
+        [0x0a0a0aff, 0x141414ff, 0xfe0000ff],
+        [0x282828ff, 0x323232ff, 0x3c3c3cff],
+      ],
+    ],
+    [
+      "2x2 chroma subsampling in strips of 3 rows",
+      {
+        width: 3,
+        height: 4,
+        subsampling: [2, 2],
+        rowsPerStrip: 3,
+        chunks: [
+          [
+            [10, 20, 40, 50, 128, 128],
+            [76, 0, 76, 0, 85, 255],
+            [70, 80, 0, 0, 128, 128],
+            [90, 0, 0, 0, 128, 128],
+          ].flat(),
+          [
+            [100, 110, 0, 0, 128, 128],
+            [29, 0, 0, 0, 255, 107],
+          ].flat(),
+        ],
+      },
+      [
+        [0x0a0a0aff, 0x141414ff, 0xfe0000ff],
+        [0x282828ff, 0x323232ff, 0xfe0000ff],
+        [0x464646ff, 0x505050ff, 0x5a5a5aff],
+        [0x646464ff, 0x6e6e6eff, 0x0000feff],
+      ],
+    ],
+    [
+      "2x1 chroma subsampling and a predictor tag, but no compression",
+      {
+        width: 2,
+        height: 2,
+        subsampling: [2, 1],
+        rowsPerStrip: 1,
+        extra: [[317, SHORT, 1, 2]],
+        chunks: [
+          [10, 20, 128, 128],
+          [76, 76, 85, 255],
+        ],
+      },
+      [
+        [0x0a0a0aff, 0x141414ff],
+        [0xfe0000ff, 0xfe0000ff],
+      ],
+    ],
+    [
+      "2x2 chroma subsampling in LZW compressed tiles",
+      {
+        width: 3,
+        height: 2,
+        subsampling: [2, 2],
+        compression: 5,
+        tileSize: 2,
+        chunks: [
+          lzwCompress([10, 20, 40, 50, 128, 128]),
+          lzwCompress([76, 0, 76, 0, 85, 255]),
+        ],
+      },
+      [
+        [0x0a0a0aff, 0x141414ff, 0xfe0000ff],
+        [0x282828ff, 0x323232ff, 0xfe0000ff],
+      ],
+    ],
+  ])("decodes a YCbCr TIFF with %s", async (_, options, expected) => {
+    const image = await jimp.read(createYcbcrTiff(options));
+
+    expect(getRows(image)).toEqual(expected);
+  });
+
+  test("uses the coefficients and reference levels of a YCbCr TIFF", async () => {
+    const coefficients = [2126, 10000, 7152, 10000, 722, 10000];
+    const levels = [15, 1, 235, 1, 128, 1, 240, 1, 128, 1, 240, 1];
+    const fractions = [...coefficients, ...levels];
+    // BT.709 black, white and red
+    const pixels = [15, 128, 128, 235, 128, 128, 62, 102, 240];
+    const image = await jimp.read(
+      createTiff(
+        (offset) => [
+          [256, LONG, 1, 3],
+          [257, LONG, 1, 1],
+          [258, SHORT, 1, 8],
+          [262, SHORT, 1, 6],
+          [273, LONG, 1, offset + fractions.length * 4],
+          [277, SHORT, 1, 3],
+          [279, LONG, 1, pixels.length],
+          [529, RATIONAL, 3, offset],
+          [530, SHORT, 2, 1 | (1 << 16)],
+          [532, RATIONAL, 6, offset + coefficients.length * 4],
+        ],
+        {
+          pixels: [
+            ...fractions.flatMap((value) => toUint16LE([value, 0])),
+            ...pixels,
+          ],
+        }
+      )
+    );
+
+    expect(getRows(image)).toEqual([[0x000000ff, 0xffffffff, 0xfe0100ff]]);
+  });
+
+  test("decodes a YCbCr TIFF with JPEG compression", async () => {
+    const image = await jimp.read(
+      createJpegTiff({ photometric: 6, samplesPerPixel: 3 })
+    );
+
+    expect(getGrays(image)).toEqual(
+      new Array(8).fill([0, 0, 0, 0, 255, 255, 255, 255]).flat()
+    );
+  });
+
+  test.each<[string, Partial<Parameters<typeof createYcbcrTiff>[0]>, string]>([
+    [
+      "16 bit samples",
+      { bitsPerSample: 16 },
+      "Unsupported YCbCr TIFF with 3 samples of 16 bits per pixel, only 3 samples of 8 bits are supported",
+    ],
+    [
+      "invalid chroma subsampling",
+      { subsampling: [3, 0] },
+      "Invalid YCbCr TIFF chroma subsampling 3x0",
+    ],
+    [
+      "chroma subsampling in separate planes",
+      { subsampling: [2, 1], planarConfiguration: 2 },
+      "YCbCr TIFFs with chroma subsampling aren't supported if they're planar or have a predictor",
+    ],
+    [
+      "chroma subsampling and a predictor",
+      { subsampling: [2, 1], compression: 5, extra: [[317, SHORT, 1, 2]] },
+      "YCbCr TIFFs with chroma subsampling aren't supported if they're planar or have a predictor",
+    ],
+  ])("rejects a YCbCr TIFF with %s", async (_, options, message) => {
+    const crafted = createYcbcrTiff({
+      width: 2,
+      height: 1,
+      chunks: [
+        [0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0],
+      ],
+      ...options,
+    });
+
+    await expect(jimp.read(crafted)).rejects.toThrow(message);
   });
 
   test("rejects a TIFF with a compression that can't be decoded", async () => {
