@@ -311,6 +311,18 @@ describe("decodeBlurhash", () => {
     expect(() =>
       decodeBlurhash("LEHV6nWB2yk8pyo0adR*.7kCMd!j", { w: 1, h: 1 }),
     ).toThrow(`"!" isn't a BlurHash character`);
+    // A size flag claiming a tenth row of components
+    expect(() =>
+      decodeBlurhash(`}${"0".repeat(23)}`, { w: 1, h: 1 }),
+    ).toThrow("at most 9x9");
+    // A DC component above 0xffffff isn't an sRGB colour
+    expect(() => decodeBlurhash("00~~~~", { w: 1, h: 1 })).toThrow(
+      "DC component",
+    );
+    // An AC channel quantised above 18
+    expect(() => decodeBlurhash("100000~~", { w: 1, h: 1 })).toThrow(
+      "AC component",
+    );
   });
 
   test("throws for invalid options", () => {
