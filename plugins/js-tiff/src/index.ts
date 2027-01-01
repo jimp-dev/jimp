@@ -258,6 +258,19 @@ function validatePage(
     throw new Error(`Unsupported TIFF bits per pixel ${bitsPerPixel}`);
   }
 
+  let byteLength = height * Math.ceil((width * bitsPerPixel) / 8);
+
+  if (isYcbcr(page)) {
+    validateYcbcr(page);
+
+    const [across, down] = getChromaSubsampling(page);
+    const blockSize = across * down + 2;
+
+    bitsPerPixel = (blockSize * 8) / (across * down);
+    byteLength =
+      Math.ceil(width / across) * Math.ceil(height / down) * blockSize;
+  }
+
   if (page.t322 !== undefined) {
     const tileWidth = getTagValue(page, 322);
     const tileHeight = getTagValue(page, 323);
@@ -271,21 +284,21 @@ function validatePage(
         `TIFF tile size ${tileWidth}x${tileHeight} exceeds the maximum resolution of ${maxResolutionInMP} megapixels`
       );
     }
-  } else if (
-    compression === 1 &&
-    height * Math.ceil((width * bitsPerPixel) / 8) > data.length
-  ) {
+  } else if (compression === 1 && byteLength > data.length) {
     throw new Error(
       `TIFF data is too short for an uncompressed image of ${width}x${height} at ${bitsPerPixel} bits per pixel`
     );
   }
 }
 
+const COMPRESSION_OLD_JPEG = 6;
 const COMPRESSION_JPEG = 7;
+const COMPRESSION_LOSSY_JPEG = 34892;
 const PHOTOMETRIC_WHITE_IS_ZERO = 0;
 const PHOTOMETRIC_BLACK_IS_ZERO = 1;
 const PHOTOMETRIC_RGB = 2;
 const PHOTOMETRIC_CMYK = 5;
+const PHOTOMETRIC_YCBCR = 6;
 const EXTRA_SAMPLES_ASSOCIATED_ALPHA = 1;
 const EXTRA_SAMPLES_UNASSOCIATED_ALPHA = 2;
 const PLANAR_CONFIGURATION_CONTIG = 1;
@@ -720,6 +733,181 @@ function normalizeFloatSamples(data: Buffer, page: IFD) {
   }
 }
 
+/** Whether a page stores YCbCr samples. utif2 decodes JPEG ones to RGB itself. */
+function isYcbcr(page: IFD) {
+  return (
+    getTagValue(page, 262) === PHOTOMETRIC_YCBCR &&
+    ![COMPRESSION_OLD_JPEG, COMPRESSION_JPEG, COMPRESSION_LOSSY_JPEG].includes(
+      getTagValue(page, 259) ?? 1
+    )
+  );
+}
+
+/** How many pixels across and down share a Cb and a Cr sample */
+function getChromaSubsampling(page: IFD) {
+  const [across, down] = (page.t530 as number[] | undefined) ?? [2, 2];
+
+  return [across!, down!] as const;
+}
+
+function isChromaSubsampled(page: IFD) {
+  return getChromaSubsampling(page).some((pixels) => pixels !== 1);
+}
+
+function validateYcbcr(page: IFD) {
+  const bitsPerSample = getTagValue(page, 258) ?? 1;
+  const samplesPerPixel = getTagValue(page, 277) ?? 1;
+  const subsampling = getChromaSubsampling(page);
+
+  if (bitsPerSample !== 8 || samplesPerPixel !== 3) {
+    throw new Error(
+      `Unsupported YCbCr TIFF with ${samplesPerPixel} samples of ${bitsPerSample} bits per pixel, only 3 samples of 8 bits are supported`
+    );
+  }
+
+  if (!subsampling.every((pixels) => [1, 2, 4].includes(pixels))) {
+    throw new Error(
+      `Invalid YCbCr TIFF chroma subsampling ${subsampling.join("x")}`
+    );
+  }
+
+  // Only LZW and Deflate use the Predictor tag
+  const hasPredictor =
+    (getTagValue(page, 317) ?? 1) !== 1 &&
+    [5, 8, 32946].includes(getTagValue(page, 259) ?? 1);
+
+  if (
+    isChromaSubsampled(page) &&
+    (getTagValue(page, 284) === PLANAR_CONFIGURATION_SEPARATE || hasPredictor)
+  ) {
+    throw new Error(
+      "YCbCr TIFFs with chroma subsampling aren't supported if they're planar or have a predictor"
+    );
+  }
+}
+
+/**
+ * The index of the block that holds a pixel, along one axis. Blocks don't span
+ * strips or tiles, so each of those starts with a new one.
+ */
+function getBlockIndex(pixel: number, chunkSize: number, blockSize: number) {
+  return (
+    Math.floor(pixel / chunkSize) * Math.ceil(chunkSize / blockSize) +
+    Math.floor((pixel % chunkSize) / blockSize)
+  );
+}
+
+/**
+ * With chroma subsampling, a page is stored as blocks of pixels: the Y of every
+ * pixel in the block, then the Cb and Cr that they share. utif2 expects 3
+ * samples per pixel. Let it decode the page as an image with one byte per
+ * pixel and a row for each row of blocks, then give every pixel its Y, Cb and
+ * Cr.
+ */
+function decodeSubsampledYcbcr(
+  data: Buffer,
+  page: IFD,
+  width: number,
+  height: number
+) {
+  const [across, down] = getChromaSubsampling(page);
+  const bytesPerBlock = across * down + 2;
+  const tileWidth = getTagValue(page, 322);
+  const chunkWidth = tileWidth ?? width;
+  const chunkHeight = tileWidth
+    ? getTagValue(page, 323)!
+    : Math.min(getTagValue(page, 278) ?? height, height);
+  const blockRowsPerChunk = Math.ceil(chunkHeight / down);
+  const bytesPerRow =
+    (getBlockIndex(width - 1, chunkWidth, across) + 1) * bytesPerBlock;
+
+  const blocks = {
+    ...page,
+    t256: [bytesPerRow],
+    // Has room for a last strip that is padded to the height of the others
+    t257: [
+      tileWidth
+        ? getBlockIndex(height - 1, chunkHeight, down) + 1
+        : Math.ceil(height / chunkHeight) * blockRowsPerChunk,
+    ],
+    t258: [8],
+    t277: [1],
+    t278: [blockRowsPerChunk],
+    // utif2 would undo a predictor even if the compression doesn't use it
+    t317: [1],
+    ...(tileWidth && {
+      t322: [Math.ceil(tileWidth / across) * bytesPerBlock],
+      t323: [blockRowsPerChunk],
+    }),
+  } as IFD;
+
+  utif.decodeImage(data, blocks);
+
+  const pixels = new Uint8Array(width * height * 3);
+
+  for (let y = 0; y < height; y++) {
+    const row = getBlockIndex(y, chunkHeight, down) * bytesPerRow;
+    const yInBlock = (y % chunkHeight) % down;
+
+    for (let x = 0; x < width; x++) {
+      const block = row + getBlockIndex(x, chunkWidth, across) * bytesPerBlock;
+      const xInBlock = (x % chunkWidth) % across;
+      const to = (y * width + x) * 3;
+
+      pixels[to] = blocks.data[block + yInBlock * across + xInBlock]!;
+      pixels[to + 1] = blocks.data[block + bytesPerBlock - 2]!;
+      pixels[to + 2] = blocks.data[block + bytesPerBlock - 1]!;
+    }
+  }
+
+  page.width = width;
+  page.height = height;
+  page.data = pixels;
+}
+
+/** The values of a tag with fractions, which utif2 reads as pairs of integers */
+function getRationals(page: IFD, tag: number) {
+  const values = page[`t${tag}`] as unknown as
+    (number | [number, number])[] | undefined;
+
+  return values?.map((value) =>
+    typeof value === "number" ? value : value[0] / value[1]
+  );
+}
+
+/**
+ * utif2's toRGBA8 reads YCbCr as if 2 pixels next to each other always shared
+ * their chroma, and as if it were full range BT.601. Convert it here instead,
+ * with the YCbCrCoefficients and ReferenceBlackWhite of the page.
+ */
+function ycbcrToRGBA8(page: IFD) {
+  const [red, green, blue] = getRationals(page, 529) ?? [0.299, 0.587, 0.114];
+  const [yBlack, yWhite, cbBlack, cbWhite, crBlack, crWhite] = getRationals(
+    page,
+    532
+  ) ?? [0, 255, 128, 255, 128, 255];
+  const yScale = 255 / (yWhite! - yBlack!);
+  const cbScale = (127 / (cbWhite! - cbBlack!)) * (2 - 2 * blue!);
+  const crScale = (127 / (crWhite! - crBlack!)) * (2 - 2 * red!);
+
+  const data = page.data;
+  const area = page.width * page.height;
+  const rgba = new Uint8ClampedArray(area * 4);
+
+  for (let i = 0; i < area; i++) {
+    const y = (data[i * 3]! - yBlack!) * yScale;
+    const b = (data[i * 3 + 1]! - cbBlack!) * cbScale;
+    const r = (data[i * 3 + 2]! - crBlack!) * crScale;
+
+    rgba[i * 4] = y + r;
+    rgba[i * 4 + 1] = y - (r * red! + b * blue!) / green!;
+    rgba[i * 4 + 2] = y + b;
+    rgba[i * 4 + 3] = 255;
+  }
+
+  return rgba;
+}
+
 /** The width and height of a page, as decoded by utif2 */
 function getPageSize(page: IFD) {
   if (!page.t256) {
@@ -749,6 +937,8 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
     decodeGrayJpeg(data, page);
   } else if (isFourSampleJpeg(page)) {
     decodeFourSampleJpeg(data, page, width!, height!);
+  } else if (isYcbcr(page) && isChromaSubsampled(page)) {
+    decodeSubsampledYcbcr(data, page, width!, height!);
   } else {
     utif.decodeImage(data, page);
   }
@@ -767,9 +957,11 @@ function decodePage(data: Buffer, page: IFD): Bitmap {
   const rgba =
     photometric === PHOTOMETRIC_CMYK
       ? cmykToRGBA8(page)
-      : isGrayToConvert(page)
-        ? grayToRGBA8(page)
-        : utif.toRGBA8(page);
+      : isYcbcr(page)
+        ? ycbcrToRGBA8(page)
+        : isGrayToConvert(page)
+          ? grayToRGBA8(page)
+          : utif.toRGBA8(page);
 
   return {
     data: Buffer.from(rgba),
