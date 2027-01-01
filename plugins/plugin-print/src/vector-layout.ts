@@ -101,6 +101,22 @@ export function fontLineHeight(font: VectorFont, size: number) {
   );
 }
 
+let segmenter: Intl.Segmenter | undefined;
+
+/** Break long words between graphemes, keeping marks with their letters. */
+function* characters(word: string) {
+  if (typeof globalThis.Intl?.Segmenter !== "function") {
+    yield* word;
+    return;
+  }
+
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+  for (const { segment } of segmenter.segment(word)) {
+    yield segment;
+  }
+}
+
 /** Wraps a paragraph, a line without line breaks, at `maxWidth` */
 function wrapParagraph(
   measure: (text: string) => number,
@@ -157,7 +173,7 @@ function wrapParagraph(
     // line it starts on
     let current = line.length > 0 ? `${line.join(" ")} ` : "";
 
-    for (const char of word) {
+    for (const char of characters(word)) {
       if (current === "" || fits(current + char)) {
         current += char;
       } else {

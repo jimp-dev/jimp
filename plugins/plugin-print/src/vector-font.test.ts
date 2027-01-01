@@ -275,6 +275,17 @@ describe("measuring", () => {
     expect(measure(inter, 20, "ab", 1).lines).toStrictEqual(["a", "b"]);
   });
 
+  test("keeps a combining accent with its letter when breaking a word", () => {
+    const options = { size: 20, letterSpacing: 2 };
+    const width = measureText(hanken, "Cafe", options);
+
+    // The e fits on the first line, but the accent would start the next.
+    expect(splitLines(hanken, "Cafe\u0301", width, options)).toStrictEqual([
+      "Caf",
+      "e\u0301",
+    ]);
+  });
+
   test("keeps runs of spaces, but drops spaces where text wraps", () => {
     const width = measure(inter, 20, "aaa bbb").width;
 
