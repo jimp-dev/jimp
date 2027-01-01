@@ -843,22 +843,6 @@ export function createJimp<
           }
         }
       }
-
-      // Add the plugins
-      for (const methods of plugins) {
-        for (const key in methods) {
-          (this as any)[key] = (...args: any[]) => {
-            const result = methods[key]?.(this, ...args);
-
-            if (typeof result === "object" && "bitmap" in result) {
-              this.bitmap = result.bitmap;
-              return this;
-            }
-
-            return result;
-          };
-        }
-      }
     }
 
     /**
@@ -1828,6 +1812,27 @@ export function createJimp<
       return scanIterator(this, x, y, w, h);
     }
   };
+
+  // Add the plugins' methods to the class rather than to each image. V8 turns
+  // an object into a hash table when that many properties are added in a loop,
+  // which makes every `image.bitmap` in a loop over the pixels slow.
+  for (const methods of plugins) {
+    for (const key in methods) {
+      (CustomJimp.prototype as any)[key] = function (
+        this: JimpClass,
+        ...args: any[]
+      ) {
+        const result = methods[key]?.(this, ...args);
+
+        if (typeof result === "object" && "bitmap" in result) {
+          this.bitmap = result.bitmap;
+          return this;
+        }
+
+        return result;
+      };
+    }
+  }
 
   return CustomJimp as typeof CustomJimp & Constructor<ExtraMethodMap>;
 }
