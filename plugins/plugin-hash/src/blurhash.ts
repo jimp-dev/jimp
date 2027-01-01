@@ -198,6 +198,35 @@ export function parseBlurhashSize(hash: string) {
     );
   }
 
+  // The size flag holds (componentsX - 1) + (componentsY - 1) * 9, with at
+  // most 9 components each way, so flags above 80 claim a tenth row. The DC
+  // component is an sRGB colour and each AC channel is quantised to 0-18;
+  // larger values can't come from an encoder and would decode to nonsense.
+  if (componentsY > 9) {
+    throw new Error(
+      `This BlurHash has ${componentsX}x${componentsY} components, but a BlurHash has at most 9x9`,
+    );
+  }
+
+  if (decode83(hash.substring(2, 6)) > 0xffffff) {
+    throw new Error("This BlurHash's DC component isn't an sRGB colour");
+  }
+
+  for (let i = 1; i < componentsX * componentsY; i++) {
+    const value = decode83(hash.substring(4 + i * 2, 6 + i * 2));
+    const quantised = [
+      Math.floor(value / (19 * 19)),
+      Math.floor(value / 19) % 19,
+      value % 19,
+    ];
+
+    if (quantised.some((channel) => channel > 18)) {
+      throw new Error(
+        "This BlurHash has an AC component outside the quantised range 0-18",
+      );
+    }
+  }
+
   return { componentsX, componentsY };
 }
 
