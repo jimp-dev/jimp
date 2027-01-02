@@ -58,7 +58,72 @@ describe("Quantize", () => {
 
     expect(image.getPixelColor(0, 0)).toBe(image.getPixelColor(1, 0));
   });
+
+  describe("an image that already has few enough colors", () => {
+    const algorithms = [
+      "wuquant",
+      "neuquant",
+      "neuquant-float",
+      "rgbquant",
+    ] as const;
+
+    test.each(algorithms)("keeps similar colors apart with %s", (algorithm) => {
+      // A light grey card on white
+      const image = stripes([0xffffffff, 0xfafafaff], [30, 10]);
+      const before = new Uint8Array(image.bitmap.data);
+
+      image.quantize({ colors: 2, paletteQuantization: algorithm });
+
+      expect(new Uint8Array(image.bitmap.data)).toEqual(before);
+    });
+
+    test("keeps all 256 greys with the default options", () => {
+      const image = new jimp({ width: 256, height: 2 });
+      image.scan((x, _, idx) => {
+        image.bitmap.data.fill(x, idx, idx + 3);
+        image.bitmap.data[idx + 3] = 255;
+      });
+      const before = new Uint8Array(image.bitmap.data);
+
+      image.quantize({});
+
+      expect(new Uint8Array(image.bitmap.data)).toEqual(before);
+    });
+
+    test("counts colors that only differ in alpha", () => {
+      const colors = [0xff0000ff, 0xff0000fc, 0xff0000f9];
+      const image = stripes(colors, [4, 4, 4]);
+
+      image.quantize({ colors: 3 });
+      expect(uniqueColors(image)).toEqual(colors);
+
+      image.quantize({ colors: 2 });
+      expect(uniqueColors(image).length).toBeLessThanOrEqual(2);
+    });
+
+    test("is still reduced if it has one color too many", () => {
+      const image = stripes(
+        [0xff0000ff, 0x00ff00ff, 0x0000ffff, 0xffffffff],
+        [10, 10, 10, 10],
+      );
+
+      image.quantize({ colors: 3, imageQuantization: "nearest" });
+
+      expect(uniqueColors(image)).toHaveLength(3);
+    });
+  });
 });
+
+/** The different colors of an image, in the order they first appear */
+function uniqueColors(image: InstanceType<typeof jimp>) {
+  const colors = new Set<number>();
+
+  image.scan((x, y) => {
+    colors.add(image.getPixelColor(x, y));
+  });
+
+  return [...colors];
+}
 
 /** A width x 1 image: `counts[i]` pixels of `colors[i]`, left to right */
 function stripes(colors: number[], counts: number[]) {

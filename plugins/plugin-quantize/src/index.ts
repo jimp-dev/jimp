@@ -257,9 +257,30 @@ function getPalette(
     .sort((a, b) => b.weight - a.weight);
 }
 
+/** Whether the image has more than `count` different colors, counting alpha */
+function hasMoreColorsThan({ bitmap: { data } }: JimpClass, count: number) {
+  const colors = new Set<number>();
+
+  for (let idx = 0; idx < data.length; idx += 4) {
+    colors.add(
+      (data[idx]! << 24) |
+        (data[idx + 1]! << 16) |
+        (data[idx + 2]! << 8) |
+        data[idx + 3]!,
+    );
+
+    if (colors.size > count) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export const methods = {
   /**
-   * Image color number reduction.
+   * Image color number reduction. An image that already has at most `colors`
+   * different colors isn't changed.
    *
    * The palette is built from RGBA colors, so alpha is quantized along with
    * the color channels and soft edges snap to the palette's alpha values.
@@ -274,11 +295,17 @@ export const methods = {
    */
   quantize<I extends JimpClass>(image: I, options: QuantizeOptions) {
     const {
-      colors,
+      colors = 256,
       colorDistanceFormula,
       paletteQuantization,
       imageQuantization,
     } = QuantizeOptionsSchema.parse(options);
+
+    // The quantizers can merge similar colors even if there's room for all of
+    // them, e.g. Wu's only tells 32 levels of each channel apart
+    if (!hasMoreColorsThan(image, colors)) {
+      return image;
+    }
 
     const inPointContainer = utils.PointContainer.fromUint8Array(
       image.bitmap.data,

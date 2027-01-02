@@ -133,7 +133,8 @@ Drag `colors` and try different algorithms. The perceptual distance formulas (`c
 - **Alpha is quantized too.** Palette entries include alpha, so soft, semi-transparent edges snap to a few transparency levels. For clean edges, quantize the image before adding transparency, or call [`opaque`](/jimp/methods/opaque/) first if you don't need it.
 - **Speed.** At the defaults, a 360 × 270 image takes under a second in Node. Large images and the perceptual formulas are much slower: on the same image `"ciede2000"` takes tens of seconds, and the gap grows with `colors`. [`posterize`](/jimp/methods/posterize/) is far faster if you don't need an optimal palette.
 - **Errors.** Calling `quantize()` without an options object, or passing an unknown algorithm name, throws a `ZodError`. So does a `colors` below `1` (`colors must be at least 1`), or below `2` with `paletteQuantization: "rgbquant"` (`colors must be at least 2 for rgbquant`).
-- **Fewer colors than requested.** The palette never has more colors than the image, and some algorithms return a palette one or two colors smaller than `colors`.
+- **Images with few colors.** An image that already has at most `colors` colors, counting alpha, isn't changed. So with the default of `256`, an opaque greyscale image keeps all its greys.
+- **Fewer colors than requested.** The palette can be smaller than `colors`. `"wuquant"` only tells 32 levels of each channel apart, so a greyscale image that has to be reduced gets at most 32 greys. Use `"rgbquant"` to keep more.
 - Changed in 2.0: a `colors` below `1`, or below `2` with `"rgbquant"`, throws a `ZodError` naming the problem; before, it failed inside image-q with a `TypeError`.
 
 ## Related
